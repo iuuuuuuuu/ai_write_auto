@@ -3,6 +3,8 @@ import {
   buildProseProtocolRules,
   buildTextProtocolRules,
   buildGenerationPrompt,
+  buildSuggestTitlePrompt,
+  buildChapterDirectionCandidatesPrompt,
   buildRegenerationPrompt,
   buildSummaryPrompt,
   buildStyleAnalysisPrompt,
@@ -24,6 +26,117 @@ import {
 import { applyGenerationContextSelection } from '../server/services/chapter-context'
 
 describe('ai-prompts', () => {
+  describe('buildChapterDirectionCandidatesPrompt', () => {
+    it('asks for strict candidate json using target chapter context', () => {
+      const result = buildChapterDirectionCandidatesPrompt({
+        novel: {
+          title: '后宫求生',
+          genre: '古言',
+          worldSetting: '后宫嫔妃、宫女、太监各有身份边界。'
+        },
+        targetChapterNumber: 3,
+        count: 4,
+        idea: '希望本章更可控，不要突然开新地图',
+        characters: [
+          { name: '林晚', description: '冷宫嫔妃' },
+          { name: '小桃', description: '贴身宫女' }
+        ],
+        existingOutlines: [
+          { chapterNumber: 1, description: '林晚冷宫醒来。' },
+          { chapterNumber: 2, description: '药渣埋下疑点。' }
+        ],
+        previousChapter: {
+          chapterNumber: 2,
+          title: '药渣疑云',
+          summary: '林晚察觉汤药被动过手脚。'
+        },
+        nextChapter: {
+          chapterNumber: 4,
+          title: '御前试探',
+          summary: '皇帝第一次正式召见林晚。'
+        },
+        diversitySeed: 'seed-test-123'
+      })
+
+      expect(result).toHaveLength(2)
+      expect(result[0].content).toContain('严格 JSON 数组')
+      expect(result[0].content).toContain('4 个')
+      expect(result[0].content).toContain('恰好 4 个对象')
+      expect(result[0].content).toContain('title')
+      expect(result[0].content).toContain('theme')
+      expect(result[0].content).toContain('direction')
+      expect(result[0].content).toContain('keyBeats')
+      expect(result[0].content).toContain('riskNotes')
+      expect(result[0].content).toContain('第一个字符必须是 [')
+      expect(result[0].content).toContain('候选之间必须显著不同')
+      expect(result[0].content).toContain('冲突来源')
+      expect(result[0].content).toContain('场景锚点')
+      expect(result[0].content).toContain('行动策略')
+      expect(result[0].content).toContain('人物关系')
+      expect(result[1].content).toContain('方向槽位')
+      expect(result[1].content).toContain('1.')
+      expect(result[1].content).toContain('2.')
+      expect(result[1].content).toContain('3.')
+      expect(result[1].content).toContain('4.')
+      expect(result[0].content).toContain('不要输出思考过程')
+      expect(result[0].content).toContain('不要 Markdown')
+      expect(result[1].content).toContain('创意随机种子：seed-test-123')
+      expect(result[1].content).toContain('第3章')
+      expect(result[1].content).toContain('林晚')
+      expect(result[1].content).toContain('第2章「药渣疑云」')
+      expect(result[1].content).toContain('林晚察觉汤药被动过手脚')
+      expect(result[1].content).toContain('第4章「御前试探」')
+      expect(result[1].content).toContain('不要突然开新地图')
+    })
+
+    it('rotates direction slots by diversity seed', () => {
+      const first = buildChapterDirectionCandidatesPrompt({
+        novel: { title: '后宫求生', genre: '古言' },
+        targetChapterNumber: 3,
+        count: 3,
+        diversitySeed: 'seed-a'
+      })
+      const second = buildChapterDirectionCandidatesPrompt({
+        novel: { title: '后宫求生', genre: '古言' },
+        targetChapterNumber: 3,
+        count: 3,
+        diversitySeed: 'seed-b'
+      })
+
+      const firstSlots =
+        first[1].content.match(/方向槽位：[\s\S]*用户补充要求/)?.[0]
+      const secondSlots =
+        second[1].content.match(/方向槽位：[\s\S]*用户补充要求/)?.[0]
+
+      expect(firstSlots).toBeTruthy()
+      expect(secondSlots).toBeTruthy()
+      expect(firstSlots).not.toBe(secondSlots)
+    })
+  })
+
+  describe('buildSuggestTitlePrompt', () => {
+    it('uses the selected direction when suggesting a chapter title', () => {
+      const result = buildSuggestTitlePrompt({
+        novel: { title: '后宫求生', genre: '古言' },
+        chapterNumber: 3,
+        previousChapterTitle: '药渣疑云',
+        direction: '林晚借汤药疑点反查冷宫内鬼。',
+        theme: '冷宫自救与反制',
+        keyBeats: ['发现药渣异常', '试探小太监', '留下假破绽'],
+        idea: '标题要有宫廷悬疑感'
+      })
+
+      expect(result).toHaveLength(1)
+      expect(result[0].content).toContain('第3章')
+      expect(result[0].content).toContain('上一章标题：药渣疑云')
+      expect(result[0].content).toContain('冷宫自救与反制')
+      expect(result[0].content).toContain('林晚借汤药疑点反查冷宫内鬼')
+      expect(result[0].content).toContain('发现药渣异常')
+      expect(result[0].content).toContain('标题要有宫廷悬疑感')
+      expect(result[0].content).toContain('直接输出标题')
+    })
+  })
+
   describe('generation context selection', () => {
     it('filters optional rag memories and character state changes by excluded keys', () => {
       const result = applyGenerationContextSelection(

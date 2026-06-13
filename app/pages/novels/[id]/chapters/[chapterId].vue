@@ -17,6 +17,12 @@ import {
   stripChapterNumberPrefix,
   type AiTitleUsage
 } from '../../../../utils/chapter-title'
+import {
+  createChapterWorkflowStartToken,
+  saveChapterWorkflowStartPayload,
+  takeChapterWorkflowStartPayload
+} from '../../../../utils/chapter-workflow-start'
+import type { ChapterWorkflowStartPayload } from '../../../../utils/chapter-workflow-types'
 import type { DraftRecoveryType } from '../../../../composables/useDraftRecovery'
 import type { GenerationContextSelection } from '../../../../composables/useGenerationContextSelection'
 
@@ -190,6 +196,7 @@ function locateCurrentChapter() {
 
 const creatingChapter = ref(false)
 const showNewChapterDialog = ref(false)
+const showWorkflowChapterDialog = ref(false)
 const newChapterTitle = ref('')
 const newChapterPosition = ref<'end' | 'before' | 'after'>('end')
 const newChapterRefId = ref<number | null>(null)
@@ -219,6 +226,32 @@ function openNewChapterDialog() {
   suggestedNewChapterTitle.value = ''
   newTitleSuggestionUsage.value = null
   showNewChapterDialog.value = true
+}
+
+function openWorkflowChapterDialog() {
+  newChapterPosition.value = 'end'
+  newChapterRefId.value =
+    allChapters.value?.length ?
+      allChapters.value[allChapters.value.length - 1]!.id
+    : null
+  showWorkflowChapterDialog.value = true
+}
+
+async function continueWorkflowFromCreatedChapter(event: {
+  chapterId: number
+  payload: ChapterWorkflowStartPayload
+}) {
+  const token = createChapterWorkflowStartToken()
+  saveChapterWorkflowStartPayload({
+    token,
+    novelId: novelId.value,
+    chapterId: event.chapterId,
+    ...event.payload
+  })
+  await refreshAllChapters()
+  await navigateTo(
+    `/novels/${novelId.value}/chapters/${event.chapterId}?workflow=continue&token=${encodeURIComponent(token)}`
+  )
 }
 
 async function aiGenerateNewTitle() {
@@ -1908,7 +1941,68 @@ const generationContextSummary = computed(() => {
   ]
 })
 
-function openGenerateWizard() {
+const consumedWorkflowStartTokens = new Set<string>()
+
+function getRouteStringQuery(value: unknown) {
+  if (Array.isArray(value)) return value[0]
+  return typeof value === 'string' ? value : undefined
+}
+
+async function clearWorkflowStartQuery() {
+  const query = { ...route.query }
+  delete query.workflow
+  delete query.token
+  await navigateTo(
+    {
+      path: route.path,
+      query
+    },
+    { replace: true }
+  )
+}
+
+async function consumeWorkflowStartFromRoute() {
+  if (route.query.workflow !== 'continue') return
+  const token = getRouteStringQuery(route.query.token)
+  if (!token || consumedWorkflowStartTokens.has(token)) return
+  if (!chapter.value || chapter.value.id !== chapterId.value) return
+
+  consumedWorkflowStartTokens.add(token)
+  const payload = takeChapterWorkflowStartPayload(token)
+  await clearWorkflowStartQuery()
+  if (!payload) return
+  if (
+    payload.novelId !== novelId.value ||
+    payload.chapterId !== chapterId.value
+  ) {
+    return
+  }
+
+  openGenerateWizard({
+    outlineIdea: payload.idea,
+    direction: payload.candidate?.direction || payload.idea
+  })
+  message.success('已进入新章节生成工作流')
+}
+
+watch(
+  [
+    () => route.query.workflow,
+    () => route.query.token,
+    () => chapter.value?.id
+  ],
+  () => {
+    void consumeWorkflowStartFromRoute()
+  },
+  { immediate: true }
+)
+
+interface GenerateWizardPrefill {
+  outlineIdea?: string
+  direction?: string
+}
+
+function openGenerateWizard(prefill?: GenerateWizardPrefill) {
   generateWizardStep.value = 1
   chapterOutlineDraft.value = currentChapterOutline.value?.description || ''
   outlineIdea.value =
@@ -1918,6 +2012,17 @@ function openGenerateWizard() {
         chapterTitle: chapter.value.title
       })
     : ''
+  if (prefill?.outlineIdea?.trim()) {
+    outlineIdea.value = prefill.outlineIdea.trim()
+  }
+  if (prefill?.direction?.trim()) {
+    applyingTemplate = true
+    generateDirection.value = prefill.direction.trim()
+    directionDirty.value = false
+    nextTick(() => {
+      applyingTemplate = false
+    })
+  }
   generationContextSelection.value = null
   generationContextReady.value = false
   showGenerateDialog.value = true
@@ -3694,7 +3799,19 @@ onBeforeUnmount(() => {
                 <button
                   type="button"
                   class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-(--ui-text-dimmed) hover:bg-primary-50 hover:text-primary-500 transition-colors"
-                  title="新建章节"
+                  title="工作流生成新章节"
+                  :disabled="creatingChapter"
+                  @click="openWorkflowChapterDialog"
+                >
+                  <Icon
+                    icon="lucide:sparkles"
+                    class="w-3.5 h-3.5"
+                  />
+                </button>
+                <button
+                  type="button"
+                  class="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-(--ui-text-dimmed) hover:bg-primary-50 hover:text-primary-500 transition-colors"
+                  title="手动新建章节"
                   :disabled="creatingChapter"
                   @click="openNewChapterDialog"
                 >
@@ -5514,6 +5631,21 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </NModal>
+
+    <NovelChapterWorkflowStarter
+      v-model:show="showWorkflowChapterDialog"
+      :novel-id="novelId"
+      :novel-ai-config-id="selectedAiConfigId"
+      :next-chapter-number="(allChapters?.length || 0) + 1"
+      :previous-chapter-title="
+        allChapters?.[allChapters.length - 1]?.title || undefined
+      "
+      :position="newChapterPosition"
+      :ref-chapter-id="newChapterRefId"
+      :chapter-ref-options="chapterRefOptions"
+      :existing-outlines="sortedNovelOutlines"
+      @created="continueWorkflowFromCreatedChapter"
+    />
 
     <NModal
       v-model:show="showTitleSuggestion"

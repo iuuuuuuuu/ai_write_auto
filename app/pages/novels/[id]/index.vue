@@ -5,6 +5,11 @@ import {
   stripChapterNumberPrefix,
   type AiTitleUsage
 } from '../../../utils/chapter-title'
+import {
+  createChapterWorkflowStartToken,
+  saveChapterWorkflowStartPayload
+} from '../../../utils/chapter-workflow-start'
+import type { ChapterWorkflowStartPayload } from '../../../utils/chapter-workflow-types'
 import { getNovelGenreColor } from '~~/shared/novel-catalog'
 
 definePageMeta({ layout: 'default' })
@@ -252,6 +257,7 @@ const { confirmDelete } = useConfirmDialog()
 
 const showCharacterDialog = ref(false)
 const showNewChapterDialog = ref(false)
+const showWorkflowChapterDialog = ref(false)
 const newChapterTitle = ref('')
 const newChapterPosition = ref<'end' | 'before' | 'after'>('end')
 const newChapterRefId = ref<number | null>(null)
@@ -666,6 +672,31 @@ function openNewChapterDialog() {
   suggestedChapterTitle.value = ''
   titleSuggestionUsage.value = null
   showNewChapterDialog.value = true
+}
+
+function openWorkflowChapterDialog() {
+  newChapterPosition.value = 'end'
+  newChapterRefId.value =
+    chapters.value?.length ?
+      chapters.value[chapters.value.length - 1]!.id
+    : null
+  showWorkflowChapterDialog.value = true
+}
+
+async function continueWorkflowFromCreatedChapter(event: {
+  chapterId: number
+  payload: ChapterWorkflowStartPayload
+}) {
+  const token = createChapterWorkflowStartToken()
+  saveChapterWorkflowStartPayload({
+    token,
+    novelId: novelId.value,
+    chapterId: event.chapterId,
+    ...event.payload
+  })
+  await navigateTo(
+    `/novels/${novelId.value}/chapters/${event.chapterId}?workflow=continue&token=${encodeURIComponent(token)}`
+  )
 }
 
 function getValidOutlineItems() {
@@ -2178,10 +2209,18 @@ async function savePlotPoint() {
                   <NButton
                     size="tiny"
                     type="primary"
+                    @click="openWorkflowChapterDialog"
+                  >
+                    <template #icon><Icon icon="lucide:sparkles" /></template>
+                    工作流生成新章节
+                  </NButton>
+                  <NButton
+                    size="tiny"
+                    quaternary
                     @click="openNewChapterDialog"
                   >
                     <template #icon><Icon icon="lucide:plus" /></template>
-                    新建章节
+                    手动新建
                   </NButton>
                 </template>
               </div>
@@ -2883,6 +2922,21 @@ async function savePlotPoint() {
           </div>
         </template>
       </NModal>
+
+      <NovelChapterWorkflowStarter
+        v-model:show="showWorkflowChapterDialog"
+        :novel-id="novelId"
+        :novel-ai-config-id="novel?.aiConfigId || undefined"
+        :next-chapter-number="(chapters?.length || 0) + 1"
+        :previous-chapter-title="
+          chapters?.[chapters.length - 1]?.title || undefined
+        "
+        :position="newChapterPosition"
+        :ref-chapter-id="newChapterRefId"
+        :chapter-ref-options="chapterRefOptions"
+        :existing-outlines="outlines || []"
+        @created="continueWorkflowFromCreatedChapter"
+      />
 
       <NModal
         v-model:show="showCharacterDialog"

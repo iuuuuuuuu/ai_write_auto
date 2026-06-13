@@ -7,6 +7,7 @@ import {
   standardAiBudgetOptions
 } from '../../utils/ai-stream'
 import { resolveNovelAiConfig } from '../../utils/ai-configs'
+import { buildSuggestTitlePrompt } from '../../utils/ai-prompts'
 import {
   NovelSchema,
   ChapterSchema,
@@ -18,6 +19,10 @@ const schema = z.object({
   chapterId: z.number().int().positive().optional(),
   chapterNumber: z.number().int().positive().optional(),
   previousChapterTitle: z.string().optional(),
+  direction: z.string().optional(),
+  theme: z.string().optional(),
+  keyBeats: z.array(z.string()).optional(),
+  idea: z.string().optional(),
   aiConfigId: z.number().int().positive().optional()
 })
 
@@ -67,20 +72,17 @@ export default defineEventHandler(async (event) => {
     chapterOutline?.description ?
       `\n章节大纲：${chapterOutline.description}`
     : ''
-  const previousHint =
-    data.previousChapterTitle ?
-      `\n上一章标题：${data.previousChapterTitle}`
-    : ''
-
-  const messages = [
-    {
-      role: 'user' as const,
-      content:
-        contentHint ?
-          `小说：${novel.title}${novel.genre ? `（${novel.genre}）` : ''}\n第${chapterNumber}章${previousHint}${outlineHint}\n\n章节内容片段：\n${contentHint}\n\n===\n请为这一章生成一个 4-10 字的章节标题（名词短语或动宾短语，如「宫廷初遇」「危机四伏」）。\n直接输出标题，不要思考过程、序号、引号、前缀。`
-        : `小说：${novel.title}${novel.genre ? `（${novel.genre}）` : ''}\n第${chapterNumber}章${previousHint}${outlineHint}\n\n===\n请为这一章生成一个 4-10 字的章节标题（名词短语或动宾短语，如「宫廷初遇」「危机四伏」）。\n直接输出标题，不要思考过程、序号、引号、前缀。`
-    }
-  ]
+  const messages = buildSuggestTitlePrompt({
+    novel,
+    chapterNumber,
+    previousChapterTitle: data.previousChapterTitle,
+    chapterOutline: chapterOutline?.description,
+    contentHint,
+    direction: data.direction,
+    theme: data.theme,
+    keyBeats: data.keyBeats,
+    idea: data.idea
+  })
   const desiredOutputTokens = 600
   const budgeted = prepareBudgetedAiOptions(
     toAiOptions(aiConfig, {

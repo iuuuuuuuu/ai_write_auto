@@ -1105,6 +1105,139 @@ export function buildOutlineGenerationPrompt(context: {
   ]
 }
 
+export function buildChapterDirectionCandidatesPrompt(context: {
+  novel: PromptNovel
+  targetChapterNumber: number
+  count: number
+  idea?: string | null
+  characters?: Array<{ name: string; description?: string | null }>
+  existingOutlines?: Array<{ chapterNumber: number; description: string }>
+  diversitySeed?: string | null
+  previousChapter?: {
+    chapterNumber: number
+    title: string
+    summary?: string | null
+  } | null
+  nextChapter?: {
+    chapterNumber: number
+    title: string
+    summary?: string | null
+  } | null
+}): Array<{ role: 'system' | 'user'; content: string }> {
+  const directionSlots = [
+    '权谋反制：用一次主动设局或信息差改变强弱关系',
+    '关系推进：让女主与皇帝、侍从、敌对阵营之一产生新的信任或误判',
+    '空间转场：离开当前冷宫静态空间，进入审讯、御前、暗道、宫宴、医局等新场景',
+    '身份风险：围绕穿书身份、原主旧债、恶名或身体异常制造暴露危机',
+    '外部事件：用刺杀、疫病、祭典、选秀、失物、火灾等突发事件打破线性推进',
+    '情感博弈：把危险包装成暧昧、试探、交易或反向示弱，推进人物张力',
+    '资源争夺：争夺药、信物、人证、口供、路线、庇护者等可持续影响后续章节的资源',
+    '真相误导：给出一个看似真相但可在后文反转的线索或证词'
+  ]
+  const seed = context.diversitySeed || 'default'
+  const seedOffset = [...seed].reduce(
+    (total, char) => total + char.charCodeAt(0),
+    0
+  )
+  const selectedDirectionSlots = Array.from(
+    { length: Math.max(1, context.count) },
+    (_, index) => directionSlots[(seedOffset + index) % directionSlots.length]
+  )
+    .map((slot, index) => `${index + 1}. ${slot}`)
+    .join('\n')
+  const worldContext =
+    context.novel.worldSetting ?
+      `\n世界观设定：${context.novel.worldSetting.slice(0, CONTEXT_TRUNCATE_WORLD)}`
+    : ''
+  const styleContext =
+    context.novel.styleGuide ?
+      `\n写作风格：${context.novel.styleGuide.slice(0, 800)}`
+    : ''
+  const characterContext =
+    context.characters?.length ?
+      `\n可用角色：${context.characters
+        .slice(0, 15)
+        .map(
+          (character) =>
+            `${character.name}${character.description ? `（${character.description}）` : ''}`
+        )
+        .join('、')}`
+    : ''
+  const outlineContext =
+    context.existingOutlines?.length ?
+      `\n已有章节大纲：\n${context.existingOutlines
+        .slice(-8)
+        .map(
+          (outline) => `第${outline.chapterNumber}章：${outline.description}`
+        )
+        .join('\n')}`
+    : ''
+  const previousContext =
+    context.previousChapter ?
+      `\n上一章：第${context.previousChapter.chapterNumber}章「${context.previousChapter.title}」${context.previousChapter.summary ? ` - ${context.previousChapter.summary}` : ''}`
+    : ''
+  const nextContext =
+    context.nextChapter ?
+      `\n下一章参考：第${context.nextChapter.chapterNumber}章「${context.nextChapter.title}」${context.nextChapter.summary ? ` - ${context.nextChapter.summary}` : ''}`
+    : ''
+
+  return [
+    {
+      role: 'system',
+      content: `你是一位专业的小说章节策划师。请为即将创建的第 ${context.targetChapterNumber} 章生成 ${context.count} 个可选择的章节方向候选。
+只返回严格 JSON 数组，数组必须恰好 ${context.count} 个对象，每个元素必须包含：title、theme、direction、keyBeats、riskNotes。
+输出的第一个字符必须是 [，最后一个字符必须是 ]。
+候选之间必须显著不同：冲突来源、场景锚点、行动策略、人物关系四项至少三项不能重复。
+不要让所有候选都围绕同一种发现线索、同一个反派耳目、同一种皇帝试探或同一个冷宫空间展开。
+字段要求：
+- title：4-10 字章节名候选，不能带“第N章”。
+- theme：本方向的主题或控制点，一句话。
+- direction：大致剧情走向，2-4 句，必须可直接指导后续大纲。
+- keyBeats：3-5 条剧情节拍，按发生顺序。
+- riskNotes：1-3 条需要避免的设定、节奏或剧透风险。
+不要输出思考过程，不要 Markdown，不要代码块，不要解释，不要模板占位。`
+    },
+    {
+      role: 'user',
+      content: `小说标题：${context.novel.title}\n类型：${context.novel.genre || '未指定'}${worldContext}${styleContext}${characterContext}${outlineContext}${previousContext}${nextContext}\n目标章节：第${context.targetChapterNumber}章\n创意随机种子：${seed}\n方向槽位：\n${selectedDirectionSlots}\n用户补充要求：${context.idea || '无'}`
+    }
+  ]
+}
+
+export function buildSuggestTitlePrompt(context: {
+  novel: Pick<PromptNovel, 'title' | 'genre'>
+  chapterNumber: number
+  previousChapterTitle?: string | null
+  chapterOutline?: string | null
+  contentHint?: string | null
+  direction?: string | null
+  theme?: string | null
+  keyBeats?: string[] | null
+  idea?: string | null
+}): Array<{ role: 'user'; content: string }> {
+  const previousHint =
+    context.previousChapterTitle ?
+      `\n上一章标题：${context.previousChapterTitle}`
+    : ''
+  const outlineHint =
+    context.chapterOutline ? `\n章节大纲：${context.chapterOutline}` : ''
+  const directionHint =
+    context.direction ? `\n选中剧情方向：${context.direction}` : ''
+  const themeHint = context.theme ? `\n方向主题：${context.theme}` : ''
+  const beatsHint =
+    context.keyBeats?.length ? `\n关键节拍：${context.keyBeats.join('；')}` : ''
+  const ideaHint = context.idea ? `\n标题补充要求：${context.idea}` : ''
+  const contentHint =
+    context.contentHint ? `\n\n章节内容片段：\n${context.contentHint}` : ''
+
+  return [
+    {
+      role: 'user',
+      content: `小说：${context.novel.title}${context.novel.genre ? `（${context.novel.genre}）` : ''}\n第${context.chapterNumber}章${previousHint}${outlineHint}${themeHint}${directionHint}${beatsHint}${ideaHint}${contentHint}\n\n===\n请为这一章生成一个 4-10 字的章节标题（名词短语或动宾短语，如「宫廷初遇」「危机四伏」）。\n直接输出标题，不要思考过程、序号、引号、前缀。`
+    }
+  ]
+}
+
 export function buildChapterOutlinePrompt(context: {
   novel: {
     title: string

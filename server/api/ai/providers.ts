@@ -76,7 +76,8 @@ export default defineEventHandler(async (event) => {
           id: m.id,
           name: m.name,
           model: m.model,
-          maxTokens: m.maxTokens,
+          maxTokens: m.maxTokens ?? 4096,
+          contextWindowTokens: m.contextWindowTokens ?? 32768,
           enabled: m.enabled,
           ...modelCapabilityFields(m),
           operational: isModelOperational({

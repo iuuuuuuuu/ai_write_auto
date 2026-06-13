@@ -89,6 +89,12 @@ function modelStatusClass(model: AiModelItem) {
   return isOperationalModel(model) ? 'bg-emerald-500' : 'bg-red-500'
 }
 
+function formatTokenCount(value: number | null | undefined) {
+  return typeof value === 'number' && Number.isFinite(value) ?
+      value.toLocaleString()
+    : '未配置'
+}
+
 /* ─────────────── Providers ─────────────── */
 
 const { data: providers, refresh: refreshProviders } = await useFetch<
@@ -961,8 +967,8 @@ async function deleteConfig(config: AiConfigItem) {
                 </div>
                 <p class="text-[10px] text-(--ui-text-dimmed) truncate">
                   {{ model.model }} · 最大输出
-                  {{ model.maxTokens.toLocaleString() }} tokens · 上下文
-                  {{ model.contextWindowTokens.toLocaleString() }} tokens
+                  {{ formatTokenCount(model.maxTokens) }} tokens · 上下文
+                  {{ formatTokenCount(model.contextWindowTokens) }} tokens
                 </p>
               </div>
 

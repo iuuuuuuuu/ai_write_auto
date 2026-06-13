@@ -15,6 +15,7 @@
  * - 全局分析类操作 → resolveUserAiConfig（不依赖小说级别配置）
  */
 import type { EntityManager } from '@mikro-orm/core'
+import { createError } from 'h3'
 import {
   AiConfigSchema,
   NovelSchema,
@@ -137,6 +138,40 @@ function toResolved(
   }
 }
 
+function selectOperationalConfig(
+  configs: readonly AiConfig[],
+  preferredIds: Array<number | null | undefined> = []
+) {
+  const enabledConfigs = configs.filter((config) => config.enabled !== false)
+  for (const id of preferredIds) {
+    if (!id) continue
+    const preferred = enabledConfigs.find((config) => config.id === id)
+    if (preferred && isAiStatusConfigOperational(preferred)) return preferred
+  }
+
+  return (
+    enabledConfigs.find(
+      (config) => config.isDefault && isAiStatusConfigOperational(config)
+    ) ??
+    enabledConfigs.find((config) => isAiStatusConfigOperational(config)) ??
+    null
+  )
+}
+
+function pickConfigForDetailedError(
+  configs: readonly AiConfig[],
+  preferredIds: Array<number | null | undefined> = []
+) {
+  const enabledConfigs = configs.filter((config) => config.enabled !== false)
+  for (const id of preferredIds) {
+    if (!id) continue
+    const preferred = enabledConfigs.find((config) => config.id === id)
+    if (preferred) return preferred
+  }
+
+  return enabledConfigs.find((config) => config.isDefault) ?? enabledConfigs[0]
+}
+
 export async function resolveUserAiConfig(
   em: EntityManager,
   userId: number,
@@ -152,11 +187,9 @@ export async function resolveUserAiConfig(
     { populate: ['aiModel', 'aiModel.provider'] }
   )
 
-  const enabledConfigs = configs.filter((c) => c.enabled !== false)
   const config =
-    aiConfigId ?
-      enabledConfigs.find((item) => item.id === aiConfigId)
-    : enabledConfigs.find((item) => item.isDefault) || enabledConfigs[0]
+    selectOperationalConfig(configs, [aiConfigId]) ??
+    pickConfigForDetailedError(configs, [aiConfigId])
 
   if (!config) {
     throw createError({
@@ -190,38 +223,42 @@ export async function resolveNovelAiConfig(
       }
     : null
 
-  if (requestAiConfigId) {
-    const config = await em.findOne(
-      AiConfigSchema,
-      {
-        id: requestAiConfigId,
-        user: userId,
-        purpose
-      },
-      { populate: ['aiModel', 'aiModel.provider'] }
-    )
-    if (!config || config.enabled === false) {
-      throw createError({
-        statusCode: 400,
-        message: `未找到「${purpose}」用途的 AI 配置，请先在设置中添加`
-      })
-    }
-    return toResolved(config, novelOverride)
-  }
-  if (novel?.aiConfig && (novel.aiConfig as any).id) {
-    const novelConfig = await em.findOne(
-      AiConfigSchema,
-      {
-        id: (novel.aiConfig as any).id
-      },
-      { populate: ['aiModel', 'aiModel.provider'] }
-    )
-    if (novelConfig && novelConfig.enabled) {
-      return toResolved(novelConfig, novelOverride)
-    }
+  const configs = await em.find(
+    AiConfigSchema,
+    {
+      user: userId,
+      purpose
+    },
+    { populate: ['aiModel', 'aiModel.provider'] }
+  )
+  const novelConfigId = novel?.aiConfig && (novel.aiConfig as any).id
+  const novelConfig =
+    novelConfigId ?
+      await em.findOne(
+        AiConfigSchema,
+        {
+          id: novelConfigId,
+          user: userId
+        },
+        { populate: ['aiModel', 'aiModel.provider'] }
+      )
+    : null
+  const candidates =
+    novelConfig && !configs.some((config) => config.id === novelConfig.id) ?
+      [novelConfig, ...configs]
+    : configs
+  const config =
+    selectOperationalConfig(candidates, [requestAiConfigId, novelConfigId]) ??
+    pickConfigForDetailedError(candidates, [requestAiConfigId, novelConfigId])
+
+  if (!config) {
+    throw createError({
+      statusCode: 400,
+      message: `未找到「${purpose}」用途的 AI 配置，请先在设置中添加`
+    })
   }
 
-  return resolveUserAiConfig(em, userId, purpose)
+  return toResolved(config, novelOverride)
 }
 
 function isAiStatusConfigCheckable(config: AiStatusConfigCandidate): boolean {
