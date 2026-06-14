@@ -29,6 +29,28 @@ interface CreatedNovel {
   updatedAt: string
 }
 
+interface DescriptionCandidate {
+  label: string
+  style: string
+  description: string
+  strengths: string[]
+  riskNotes: string[]
+}
+
+interface DescriptionCandidatesResponse {
+  candidates: DescriptionCandidate[]
+}
+
+const WORLDBUILDING_VARIANT_FOCUSES = [
+  '宫廷权力格局：侧重后宫、朝堂与皇权制衡',
+  '系统规则玩法：侧重任务限制、失败代价和可钻空子',
+  '人物关系网络：侧重皇帝、白月光、妃嫔和主角的误判',
+  '日常场景切口：侧重寝宫、御膳、请安、赏赐等可写场景',
+  '生存策略路线：侧重主角如何借现代经验低风险破局',
+  '情感拉扯规则：侧重亲密关系、信任建立和危险边界',
+  '原书剧情偏移：侧重穿书信息差、剧情节点和蝴蝶效应'
+] as const
+
 const show = defineModel<boolean>('show', { default: false })
 const emit = defineEmits<{
   created: [novel: CreatedNovel]
@@ -36,11 +58,16 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n()
 const message = useMessage()
+const api = useApi()
 const { createNovel } = useNovels()
 const formRef = useTemplateRef<FormInst>('formRef')
 
 const createStep = shallowRef(1)
 const creatingNovel = shallowRef(false)
+const descriptionCandidateCount = shallowRef<number | null>(3)
+const descriptionCandidates = shallowRef<DescriptionCandidate[]>([])
+const selectedDescriptionCandidateIndex = shallowRef<number | null>(null)
+const generatingDescriptionCandidates = shallowRef(false)
 const form = reactive({
   templateId: null as number | null,
   title: '',
@@ -114,17 +141,23 @@ const canGenerateDescription = computed(
   () => !!form.title.trim() && !!form.genre
 )
 const descriptionGenerateLabel = computed(() =>
-  form.description.trim() ? 'AI 丰满' : 'AI 生成'
+  form.description.trim() ? 'AI 丰满候选' : 'AI 生成候选'
+)
+const normalizedDescriptionCandidateCount = computed(() => {
+  const count = descriptionCandidateCount.value
+  if (typeof count !== 'number' || !Number.isFinite(count)) return 3
+  return Math.min(6, Math.max(1, Math.floor(count)))
+})
+const hasDescriptionCandidates = computed(
+  () => descriptionCandidates.value.length > 0
 )
 const canGenerateWorldbuilding = computed(() => !!form.title.trim())
-const { streaming: generatingDescription, startStream: streamDescription } =
-  useAiStream()
 const { streaming: generatingWorldbuilding, startStream: streamWorldbuilding } =
   useAiStream()
 const busy = computed(
   () =>
     creatingNovel.value ||
-    generatingDescription.value ||
+    generatingDescriptionCandidates.value ||
     generatingWorldbuilding.value
 )
 
@@ -140,14 +173,20 @@ watch(
       genre ?
         novelTemplates.value.filter((template) => template.genre === genre)
       : []
+    const [matchedTemplate] = matchedTemplates
     form.templateId =
-      matchedTemplates.length === 1 ? matchedTemplates[0].id : null
+      matchedTemplates.length === 1 && matchedTemplate ?
+        matchedTemplate.id
+      : null
   }
 )
 
 watch(recommendedTemplates, (templates) => {
-  if (!form.genre || form.templateId || templates.length !== 1) return
-  form.templateId = templates[0].id
+  const [template] = templates
+  if (!form.genre || form.templateId || templates.length !== 1 || !template) {
+    return
+  }
+  form.templateId = template.id
 })
 
 watch(
@@ -185,6 +224,9 @@ function reapplySelectedTemplate() {
 
 function resetForm() {
   createStep.value = 1
+  descriptionCandidateCount.value = 3
+  descriptionCandidates.value = []
+  selectedDescriptionCandidateIndex.value = null
   form.templateId = null
   form.title = ''
   form.genre = null
@@ -236,39 +278,70 @@ function goPrevious() {
 }
 
 async function generateDescription() {
-  if (!canGenerateDescription.value) return
+  if (!canGenerateDescription.value || generatingDescriptionCandidates.value) {
+    return
+  }
   const idea = form.description.trim()
-  let generatedDescription = ''
-  form.description = ''
-  await streamDescription({
-    url: '/api/ai/suggest-description',
-    body: {
-      title: form.title.trim(),
-      genre: form.genre,
-      template: selectedTemplate.value?.name || undefined,
-      idea: idea || undefined
-    },
-    onChunk: (content) => {
-      generatedDescription += content
-      form.description = generatedDescription
-    },
-    onDone: (fullContent) => {
-      form.description = fullContent.trim() || generatedDescription.trim()
-    },
-    onError: (error, partialContent) => {
-      const partial = partialContent?.trim() || generatedDescription.trim()
-      if (partial) {
-        form.description = partial
-      } else {
-        form.description = idea
-      }
-      message.error(formatAiGenerateError(error))
+  generatingDescriptionCandidates.value = true
+  descriptionCandidates.value = []
+  selectedDescriptionCandidateIndex.value = null
+  try {
+    const response = await api.post<DescriptionCandidatesResponse>(
+      '/api/ai/generate-description-candidates',
+      {
+        title: form.title.trim(),
+        genre: form.genre,
+        template: selectedTemplate.value?.name || undefined,
+        idea: idea || undefined,
+        count: normalizedDescriptionCandidateCount.value
+      },
+      { silent: true }
+    )
+    descriptionCandidates.value = response.candidates
+    if (response.candidates.length) {
+      message.success(`已生成 ${response.candidates.length} 个简介候选`)
     }
-  })
+  } catch (error) {
+    message.error(
+      formatAiGenerateError(extractErrorMessage(error, '生成简介候选失败'))
+    )
+  } finally {
+    generatingDescriptionCandidates.value = false
+  }
+}
+
+function selectDescriptionCandidate(
+  candidate: DescriptionCandidate,
+  index: number
+) {
+  selectedDescriptionCandidateIndex.value = index
+  form.description = candidate.description
+}
+
+function createWorldbuildingDiversitySeed() {
+  const randomId = globalThis.crypto?.randomUUID?.()
+  if (randomId) return `world-${randomId}`
+  return `world-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function pickWorldbuildingVariantFocus(seed: string) {
+  const seedOffset = [...seed].reduce(
+    (total, char) => total + char.charCodeAt(0),
+    0
+  )
+  return (
+    WORLDBUILDING_VARIANT_FOCUSES[
+      seedOffset % WORLDBUILDING_VARIANT_FOCUSES.length
+    ] || WORLDBUILDING_VARIANT_FOCUSES[0]
+  )
 }
 
 async function generateWorldbuilding() {
   if (!canGenerateWorldbuilding.value) return
+  const diversitySeed = createWorldbuildingDiversitySeed()
+  const variantFocus = pickWorldbuildingVariantFocus(diversitySeed)
+  const previousWorldSetting = form.worldSetting.trim()
+  const previousStyleGuide = form.styleGuide.trim()
   form.worldSetting = ''
   form.styleGuide = ''
   let generatedText = ''
@@ -277,7 +350,11 @@ async function generateWorldbuilding() {
     body: {
       title: form.title.trim(),
       description: form.description.trim() || undefined,
-      genre: form.genre || undefined
+      genre: form.genre || undefined,
+      diversitySeed,
+      variantFocus,
+      previousWorldSetting: previousWorldSetting || undefined,
+      previousStyleGuide: previousStyleGuide || undefined
     },
     onChunk: (content) => {
       generatedText += content
@@ -485,33 +562,102 @@ async function handleCreateNovel() {
           path="description"
         >
           <template #label>
-            <div class="flex w-full items-center justify-between gap-3">
+            <div
+              class="flex w-full flex-wrap items-center justify-between gap-3"
+            >
               <span>简介</span>
-              <NTooltip :disabled="canGenerateDescription">
-                <template #trigger>
-                  <NButton
-                    size="tiny"
-                    quaternary
-                    :loading="generatingDescription"
-                    :disabled="!canGenerateDescription"
-                    @click="generateDescription"
-                  >
-                    <template #icon><Icon icon="lucide:sparkles" /></template>
-                    {{ descriptionGenerateLabel }}
-                  </NButton>
-                </template>
-                请先填写标题和类型；也可以先写想法，再让 AI 丰满。
-              </NTooltip>
+              <div class="flex items-center gap-2">
+                <span class="text-xs text-(--ui-text-muted)">候选数</span>
+                <NInputNumber
+                  v-model:value="descriptionCandidateCount"
+                  size="tiny"
+                  :min="1"
+                  :max="6"
+                  :show-button="false"
+                  :disabled="busy"
+                  class="w-16"
+                />
+                <NTooltip :disabled="canGenerateDescription">
+                  <template #trigger>
+                    <NButton
+                      size="tiny"
+                      quaternary
+                      :loading="generatingDescriptionCandidates"
+                      :disabled="!canGenerateDescription"
+                      @click="generateDescription"
+                    >
+                      <template #icon><Icon icon="lucide:sparkles" /></template>
+                      {{ descriptionGenerateLabel }}
+                    </NButton>
+                  </template>
+                  请先填写标题和类型；也可以先写想法，再让 AI 丰满。
+                </NTooltip>
+              </div>
             </div>
           </template>
-          <NInput
-            v-model:value="form.description"
-            type="textarea"
-            placeholder="先写你的故事想法，或留空让 AI 生成简介"
-            :rows="4"
-            :maxlength="5000"
-            show-count
-          />
+          <div class="w-full space-y-3">
+            <NInput
+              v-model:value="form.description"
+              type="textarea"
+              placeholder="先写你的故事想法，或留空让 AI 生成简介"
+              :rows="4"
+              :maxlength="5000"
+              show-count
+            />
+
+            <div
+              v-if="hasDescriptionCandidates"
+              class="grid gap-2"
+            >
+              <button
+                v-for="(candidate, index) in descriptionCandidates"
+                :key="`${candidate.label}-${index}`"
+                type="button"
+                class="rounded-xl border p-3 text-left transition-colors"
+                :class="
+                  selectedDescriptionCandidateIndex === index ?
+                    'border-primary-500 bg-primary-500/10'
+                  : 'border-(--ui-border) bg-(--ui-bg-muted) hover:border-primary-300'
+                "
+                @click="selectDescriptionCandidate(candidate, index)"
+              >
+                <div class="flex flex-wrap items-center gap-2">
+                  <span
+                    class="rounded-full bg-primary-500/10 px-2 py-0.5 text-xs font-medium text-primary-600"
+                  >
+                    {{ candidate.label }}
+                  </span>
+                  <span class="text-xs text-(--ui-text-muted)">
+                    {{ candidate.style }}
+                  </span>
+                </div>
+                <p class="mt-2 text-sm leading-6 text-(--ui-text-highlighted)">
+                  {{ candidate.description }}
+                </p>
+                <div
+                  v-if="
+                    candidate.strengths.length || candidate.riskNotes.length
+                  "
+                  class="mt-2 flex flex-wrap gap-1.5 text-xs text-(--ui-text-muted)"
+                >
+                  <span
+                    v-for="strength in candidate.strengths"
+                    :key="`strength-${index}-${strength}`"
+                    class="rounded-full bg-emerald-500/10 px-2 py-0.5 text-emerald-600"
+                  >
+                    {{ strength }}
+                  </span>
+                  <span
+                    v-for="riskNote in candidate.riskNotes"
+                    :key="`risk-${index}-${riskNote}`"
+                    class="rounded-full bg-amber-500/10 px-2 py-0.5 text-amber-600"
+                  >
+                    {{ riskNote }}
+                  </span>
+                </div>
+              </button>
+            </div>
+          </div>
         </NFormItem>
       </div>
 

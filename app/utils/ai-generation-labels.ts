@@ -7,6 +7,7 @@ export const AI_GENERATION_MODEL_TYPE_OPTIONS = [
 
 const AI_GENERATION_SCENARIO_LABELS: Record<string, string> = {
   suggest_description: '创建小说：生成/丰满简介',
+  suggest_description_candidates: '创建小说：生成简介候选',
   worldbuilding_generate: '创建小说：生成世界观与文风',
   outline_generate: '大纲：生成章节大纲',
   chapter_workflow_plan: '章节：生成剧情计划',
@@ -38,6 +39,7 @@ const AI_GENERATION_SCENARIO_LABELS: Record<string, string> = {
 
 const AI_GENERATION_TASK_TYPE_BY_SCENARIO: Record<string, string> = {
   suggest_description: '小说创建',
+  suggest_description_candidates: '小说创建',
   worldbuilding_generate: '小说创建',
   outline_generate: '大纲规划',
   chapter_workflow_plan: '章节规划',

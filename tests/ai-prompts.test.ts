@@ -21,11 +21,96 @@ import {
   buildCharacterStateChangeExtractionPrompt,
   buildStoryArcPrompt,
   buildQueryPlanningPrompt,
-  buildPlotThreadExtractionPrompt
+  buildPlotThreadExtractionPrompt,
+  buildDescriptionCandidatesPrompt,
+  buildWorldbuildingPrompt
 } from '../server/utils/ai-prompts'
 import { applyGenerationContextSelection } from '../server/services/chapter-context'
 
 describe('ai-prompts', () => {
+  describe('buildWorldbuildingPrompt', () => {
+    it('includes diversity controls and previous settings to avoid repeated output', () => {
+      const result = buildWorldbuildingPrompt({
+        title: '恶魔皇帝异世宠妃',
+        genre: '穿书',
+        description: '社畜穿成恶毒贵妃，用 KPI 管理恋爱任务。',
+        diversitySeed: 'world-seed-1',
+        variantFocus: '系统规则玩法：侧重任务限制、失败代价和可钻空子',
+        previousWorldSetting:
+          '这是一个架空古代宫廷世界，皇帝集权，后宫争斗激烈。',
+        previousStyleGuide: '第一人称，轻松诙谐，融入职场术语。'
+      })
+
+      expect(result).toHaveLength(2)
+      expect(result[0].content).toContain('避开上一版')
+      expect(result[0].content).toContain('不要只替换形容词')
+      expect(result[0].content).toContain('严格的 JSON')
+      expect(result[1].content).toContain('创意随机种子：world-seed-1')
+      expect(result[1].content).toContain('变体方向：系统规则玩法')
+      expect(result[1].content).toContain('上一版世界观')
+      expect(result[1].content).toContain('架空古代宫廷世界')
+      expect(result[1].content).toContain('上一版写作风格')
+      expect(result[1].content).toContain('第一人称')
+    })
+
+    it('rotates variant focus by diversity seed when no focus is provided', () => {
+      const first = buildWorldbuildingPrompt({
+        title: '恶魔皇帝异世宠妃',
+        genre: '穿书',
+        diversitySeed: 'world-seed-a'
+      })
+      const second = buildWorldbuildingPrompt({
+        title: '恶魔皇帝异世宠妃',
+        genre: '穿书',
+        diversitySeed: 'world-seed-b'
+      })
+
+      const firstFocus = first[1].content.match(/变体方向：.+/)?.[0]
+      const secondFocus = second[1].content.match(/变体方向：.+/)?.[0]
+
+      expect(firstFocus).toBeTruthy()
+      expect(secondFocus).toBeTruthy()
+      expect(firstFocus).not.toBe(secondFocus)
+    })
+  })
+
+  describe('buildDescriptionCandidatesPrompt', () => {
+    it('asks for exact diverse description candidates', () => {
+      const result = buildDescriptionCandidatesPrompt({
+        title: '恶魔皇帝异世宠妃',
+        genre: '穿书',
+        template: '穿书',
+        idea: '女主和皇帝都来自现实世界，但读过不同版本原书。',
+        count: 3,
+        diversitySeed: 'desc-seed-1'
+      })
+
+      expect(result).toHaveLength(2)
+      expect(result[0].content).toContain('严格 JSON 数组')
+      expect(result[0].content).toContain('恰好 3 个对象')
+      expect(result[0].content).toContain('label')
+      expect(result[0].content).toContain('style')
+      expect(result[0].content).toContain('description')
+      expect(result[0].content).toContain('strengths')
+      expect(result[0].content).toContain('riskNotes')
+      expect(result[0].content).toContain('不同风格')
+      expect(result[0].content).toContain('叙事视角')
+      expect(result[0].content).toContain('冲突焦点')
+      expect(result[0].content).toContain('站内简介')
+      expect(result[0].content).toContain('不要自行加码')
+      expect(result[0].content).toContain('千年预言')
+      expect(result[0].content).toContain('血脉')
+      expect(result[0].content).toContain('灵魂代价')
+      expect(result[0].content).toContain('少用宏大宿命感')
+      expect(result[1].content).toContain('创意随机种子：desc-seed-1')
+      expect(result[1].content).toContain('风格槽位')
+      expect(result[1].content).toContain('1.')
+      expect(result[1].content).toContain('2.')
+      expect(result[1].content).toContain('3.')
+      expect(result[1].content).toContain('女主和皇帝都来自现实世界')
+    })
+  })
+
   describe('buildChapterDirectionCandidatesPrompt', () => {
     it('asks for strict candidate json using target chapter context', () => {
       const result = buildChapterDirectionCandidatesPrompt({

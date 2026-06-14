@@ -492,6 +492,7 @@ function resetImport() {
                 {{ primaryActionLabel }}
               </NButton>
               <NButton
+                v-if="primaryRecentActivity"
                 size="medium"
                 secondary
                 @click="showCreateModal = true"

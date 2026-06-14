@@ -22,6 +22,25 @@ export interface PromptChapter {
   summary?: string | null
 }
 
+export interface DescriptionCandidatesPromptContext {
+  title: string
+  genre?: string | null
+  template?: string | null
+  idea?: string | null
+  count: number
+  diversitySeed?: string | null
+}
+
+export interface WorldbuildingPromptContext {
+  title: string
+  genre?: string | null
+  description?: string | null
+  diversitySeed?: string | null
+  variantFocus?: string | null
+  previousWorldSetting?: string | null
+  previousStyleGuide?: string | null
+}
+
 export interface PromptCharacter {
   id?: number
   name: string
@@ -67,6 +86,54 @@ function formatPromptCharacterProfile(character: PromptCharacter): string {
   return parts.length ?
       `${character.id ? `角色ID ${character.id}：` : ''}${character.name}（${parts.join('；')}）`
     : `${character.id ? `角色ID ${character.id}：` : ''}${character.name}`
+}
+
+export function buildWorldbuildingPrompt(
+  context: WorldbuildingPromptContext
+): [{ role: 'system'; content: string }, { role: 'user'; content: string }] {
+  const variantSlots = [
+    '宫廷权力格局：侧重后宫、朝堂与皇权制衡',
+    '系统规则玩法：侧重任务限制、失败代价和可钻空子',
+    '人物关系网络：侧重皇帝、白月光、妃嫔和主角的误判',
+    '日常场景切口：侧重寝宫、御膳、请安、赏赐等可写场景',
+    '生存策略路线：侧重主角如何借现代经验低风险破局',
+    '情感拉扯规则：侧重亲密关系、信任建立和危险边界',
+    '原书剧情偏移：侧重穿书信息差、剧情节点和蝴蝶效应'
+  ]
+  const seed = context.diversitySeed || 'default'
+  const seedOffset = [...seed].reduce(
+    (total, char) => total + char.charCodeAt(0),
+    0
+  )
+  const variantFocus =
+    context.variantFocus || variantSlots[seedOffset % variantSlots.length]
+  const previousWorldContext =
+    context.previousWorldSetting?.trim() ?
+      `\n上一版世界观：${context.previousWorldSetting.trim().slice(0, 1200)}`
+    : ''
+  const previousStyleContext =
+    context.previousStyleGuide?.trim() ?
+      `\n上一版写作风格：${context.previousStyleGuide.trim().slice(0, 800)}`
+    : ''
+
+  return [
+    {
+      role: 'system',
+      content: `你是一位专业的小说世界观策划师。请根据用户提供的小说标题、类型和简介，生成一段精炼的世界观设定和写作风格指南。
+
+要求：
+- 世界观设定：描述时代背景、地理环境、核心规则或势力格局，200-400字
+- 写作风格指南：描述叙事口吻、节奏、语言风格和注意事项，100-200字
+- 必须围绕本次变体方向重新组织设定焦点；如果提供了上一版设定，要避开上一版的结构、重点和关键表达
+- 不要只替换形容词、句序或同义词；必须改变至少两项：核心规则、势力焦点、场景重心、主角行动空间、叙事口吻
+- 返回严格的 JSON 格式，不要包含其他内容：
+{"worldSetting": "...", "styleGuide": "..."}`
+    },
+    {
+      role: 'user',
+      content: `小说标题：${context.title}\n类型：${context.genre || '未指定'}\n简介：${context.description || '暂无简介'}\n创意随机种子：${seed}\n变体方向：${variantFocus}${previousWorldContext}${previousStyleContext}`
+    }
+  ]
 }
 
 export interface PromptPlotPoint {
@@ -1204,6 +1271,60 @@ export function buildChapterDirectionCandidatesPrompt(context: {
   ]
 }
 
+export function buildDescriptionCandidatesPrompt(
+  context: DescriptionCandidatesPromptContext
+): Array<{ role: 'system' | 'user'; content: string }> {
+  const styleSlots = [
+    '站内简介：用具体身份、处境、目标和阻碍说明故事看点',
+    '轻反差：突出穿越前后身份错位和主角的应对方式',
+    '权谋线：突出宫廷规则、利益冲突和主角如何步步试探',
+    '关系线：突出两位核心人物的误判、拉扯和信任变化',
+    '成长线：突出主角从被动求生到掌握主动权的路径',
+    '悬念线：只围绕已有设定提出一个可追读的问题',
+    '爽点线：突出具体反击、破局或反套路，不堆大词',
+    '日常切口：用一个生活化开局带出题材反差和人物性格'
+  ]
+  const seed = context.diversitySeed || 'default'
+  const seedOffset = [...seed].reduce(
+    (total, char) => total + char.charCodeAt(0),
+    0
+  )
+  const selectedStyleSlots = Array.from(
+    { length: Math.max(1, context.count) },
+    (_, index) => styleSlots[(seedOffset + index) % styleSlots.length]
+  )
+    .map((slot, index) => `${index + 1}. ${slot}`)
+    .join('\n')
+  const templateContext = context.template ? `\n模板：${context.template}` : ''
+  const ideaContext = context.idea ? context.idea : '无'
+
+  return [
+    {
+      role: 'system',
+      content: `你是一位专业的网文简介策划师。请为正在创建的小说生成 ${context.count} 个不同风格的简介候选。
+只返回严格 JSON 数组，数组必须恰好 ${context.count} 个对象，每个元素必须包含：label、style、description、strengths、riskNotes。
+输出的第一个字符必须是 [，最后一个字符必须是 ]。
+候选之间必须显著不同：叙事视角、冲突焦点、情绪卖点、悬念结构四项至少三项不能重复。
+不要让所有候选都只是改写同一段话，不能只替换形容词或句序。
+写法要求：像真实网文平台的站内简介，优先写清“谁在什么处境里，想做什么，会遇到什么阻碍”。
+不要自行加码用户没有提供的超大设定或狗血设定，例如千年预言、血脉诅咒、灵魂代价、拯救世界、系统抹杀、前世宿命、黑化囚禁、全族覆灭。
+少用宏大宿命感、营销空话和 AI 常见套话，例如“命运的齿轮”“爱与权力的漩涡”“谁先动心谁就输了”“揭开世界真相”。
+可以有爽点和张力，但必须落在具体人物选择、宫廷规则、身份误差、信息差、误会或利益冲突上。
+字段要求：
+- label：2-8 字候选标签，用来让用户快速选择。
+- style：本候选的简介风格或卖点方向。
+- description：80-180 字中文简介；如用户已有想法，必须保留核心人设、关系和冲突，并补足主角处境、核心矛盾和悬念。
+- strengths：2-4 条本候选的吸引点。
+- riskNotes：1-3 条继续创作时需要避免的设定、节奏或剧透风险。
+不要输出思考过程，不要 Markdown，不要代码块，不要解释，不要模板占位。`
+    },
+    {
+      role: 'user',
+      content: `小说标题：${context.title}\n类型：${context.genre || '未指定'}${templateContext}\n创意随机种子：${seed}\n风格槽位：\n${selectedStyleSlots}\n用户想法：${ideaContext}`
+    }
+  ]
+}
+
 export function buildSuggestTitlePrompt(context: {
   novel: Pick<PromptNovel, 'title' | 'genre'>
   chapterNumber: number
@@ -1633,7 +1754,7 @@ function formatChapterPlanFieldContext(context: ChapterPlanFieldContext) {
 
 export function buildChapterPlanFieldPrompt(
   context: ChapterPlanFieldContext
-): Array<{ role: 'system' | 'user'; content: string }> {
+): [{ role: 'system'; content: string }, { role: 'user'; content: string }] {
   const outputRule =
     context.valueKind === 'text' ? '只输出一段可直接填入输入框的中文正文。'
     : context.valueKind === 'list' ? '每行 1 条，每条都要可直接填入输入框。'
@@ -1662,7 +1783,7 @@ export function buildChapterPlanFieldPrompt(
 
 export function buildChapterPlanFieldRepairPrompt(
   context: ChapterPlanFieldRepairContext
-): Array<{ role: 'system' | 'user'; content: string }> {
+): [{ role: 'system'; content: string }, { role: 'user'; content: string }] {
   const messages = buildChapterPlanFieldPrompt(context)
   return [
     messages[0],
