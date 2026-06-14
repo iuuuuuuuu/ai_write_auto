@@ -257,8 +257,8 @@ describe('chapter direction candidates', () => {
   })
 
   it('allocates enough output budget for multiple verbose candidates', () => {
-    expect(chapterDirectionCandidatesOutputTokens(1)).toBe(1800)
-    expect(chapterDirectionCandidatesOutputTokens(3)).toBe(2700)
-    expect(chapterDirectionCandidatesOutputTokens(8)).toBe(7200)
+    expect(chapterDirectionCandidatesOutputTokens(1)).toBe(3000)
+    expect(chapterDirectionCandidatesOutputTokens(3)).toBe(4500)
+    expect(chapterDirectionCandidatesOutputTokens(8)).toBe(12000)
   })
 })

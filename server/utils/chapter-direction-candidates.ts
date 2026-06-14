@@ -19,7 +19,10 @@ export function clampChapterDirectionCandidateCount(count: unknown): number {
 }
 
 export function chapterDirectionCandidatesOutputTokens(count: number): number {
-  return Math.max(1800, count * 900)
+  // 每个候选含 direction(2-4句)+keyBeats(3-5条)+riskNotes(1-3条)，中文约 2-3 token/字，
+  // 单个候选实际可达 ~700 token；再为部分模型未必生效的思考 token 留余量，避免 JSON 数组
+  // 在第 2/3 个对象处被截断（解析只保得回已写完的完整对象，截断即少于请求数量）。
+  return Math.max(3000, count * 1500)
 }
 
 function stripAiWrappers(raw: string): string {

@@ -83,9 +83,26 @@ describe('parseJsonObjectLike', () => {
     })
   })
 
-  it('数组、半截对象和垃圾内容返回 null', () => {
+  it('数组和垃圾内容返回 null', () => {
     expect(parseJsonObjectLike('[{"a":1}]')).toBeNull()
-    expect(parseJsonObjectLike('{"worldSetting":"未闭合')).toBeNull()
     expect(parseJsonObjectLike('不是 JSON')).toBeNull()
+  })
+
+  it('截断在首个字段中途：补齐字符串和花括号取回部分值', () => {
+    expect(parseJsonObjectLike('{"worldSetting":"宫廷未闭合')).toEqual({
+      worldSetting: '宫廷未闭合'
+    })
+  })
+
+  it('截断在第二个字段：保住已写完的首字段', () => {
+    expect(
+      parseJsonObjectLike('{"worldSetting":"宫廷","styleGuide":')
+    ).toEqual({ worldSetting: '宫廷' })
+  })
+
+  it('截断带末尾逗号：丢弃半截尾字段', () => {
+    expect(
+      parseJsonObjectLike('{"worldSetting":"宫廷","styleGuide":"克制",')
+    ).toEqual({ worldSetting: '宫廷', styleGuide: '克制' })
   })
 })

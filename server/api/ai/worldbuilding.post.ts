@@ -33,7 +33,9 @@ export default defineEventHandler(async (event) => {
   )
 
   const messages = buildWorldbuildingPrompt(data)
-  const desiredOutputTokens = 1500
+  // 世界观(200-400字)+写作风格(100-200字) 的 JSON，中文约 2-3 token/字；
+  // 重新生成轮次会按「与上一版差异化」写得更长，1500 容易把 JSON 截断在半句。给足余量。
+  const desiredOutputTokens = 3000
   const budgeted = prepareBudgetedAiOptions(
     toAiOptions(aiConfig, {
       messages,

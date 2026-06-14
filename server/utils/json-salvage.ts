@@ -120,6 +120,68 @@ function findBalancedObjectSlice(value: string): string | null {
   return null
 }
 
+/**
+ * 截断 salvage：对象被按 token 长度截断（JSON 半截）时，补齐未闭合的字符串/花括号再解析，
+ * 尽量保住已写完的字段。两档兜底：
+ *   A) 直接闭合当前未结束的字符串和所有未闭合花括号（保住首个被截断字段的部分值）
+ *   B) 退回到最后一个顶层完整字段（最后一个 depth=1 的逗号处）再闭合，丢弃半截的尾字段
+ * 与 parsePartialJsonArray 的截断 salvage 同源，覆盖 worldbuilding 等单对象 JSON 端点。
+ */
+function salvageTruncatedObject(value: string): Record<string, unknown> | null {
+  const start = value.indexOf('{')
+  if (start < 0) return null
+
+  let depth = 0
+  let inString = false
+  let escaped = false
+  let lastTopLevelComma = -1
+  for (let index = start; index < value.length; index++) {
+    const char = value[index]
+    if (escaped) {
+      escaped = false
+      continue
+    }
+    if (char === '\\') {
+      escaped = true
+      continue
+    }
+    if (char === '"') {
+      inString = !inString
+      continue
+    }
+    if (inString) continue
+    if (char === '{') depth++
+    else if (char === '}') depth--
+    else if (char === ',' && depth === 1) lastTopLevelComma = index
+  }
+
+  const closeBraces = (fragment: string, openDepth: number, open: boolean) => {
+    let fixed = fragment
+    if (open) fixed += '"'
+    for (let i = 0; i < openDepth; i++) fixed += '}'
+    return fixed
+  }
+
+  // A) 闭合当前字符串 + 未闭合花括号
+  const candidateA = closeBraces(value.slice(start), depth, inString)
+  // B) 截到最后一个完整顶层字段再闭合
+  const candidateB =
+    lastTopLevelComma > start ?
+      value.slice(start, lastTopLevelComma) + '}'
+    : null
+
+  for (const candidate of [candidateA, candidateB]) {
+    if (!candidate) continue
+    try {
+      const parsed = JSON.parse(candidate) as unknown
+      if (isPlainObject(parsed)) return parsed
+    } catch {
+      /* 尝试下一档 */
+    }
+  }
+  return null
+}
+
 export function parseJsonObjectLike(
   raw: string
 ): Record<string, unknown> | null {
@@ -144,6 +206,16 @@ export function parseJsonObjectLike(
     } catch {
       /* 尝试下一个候选 */
     }
+  }
+
+  // 截断兜底：上面都失败（多半是 JSON 被按长度截断），补齐括号取回已写完的字段
+  const salvaged = salvageTruncatedObject(cleaned)
+  if (salvaged) {
+    for (const key of OBJECT_WRAPPER_KEYS) {
+      const inner = salvaged[key]
+      if (isPlainObject(inner)) return inner
+    }
+    return salvaged
   }
 
   return null
