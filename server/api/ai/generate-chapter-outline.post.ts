@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { toAiOptions } from '../../utils/ai-client'
 import {
   createStreamResponse,
+  modelCapableOutputBudget,
   prepareBudgetedAiOptions,
   standardAiBudgetOptions
 } from '../../utils/ai-stream'
@@ -112,7 +113,10 @@ export default defineEventHandler(async (event) => {
           description: outline.description
         }))
   })
-  const desiredOutputTokens = 1200
+  const desiredOutputTokens = modelCapableOutputBudget(
+    aiConfig.contextWindowTokens,
+    { floor: 1500, cap: aiConfig.maxTokens }
+  )
   const budgeted = prepareBudgetedAiOptions(
     toAiOptions(aiConfig, {
       messages,
@@ -145,7 +149,8 @@ export default defineEventHandler(async (event) => {
     {
       transformFullContent: (content) =>
         cleanChapterOutline(content, chapter.chapterNumber),
-      emptyMessage: 'AI 未返回有效大纲文本'
+      emptyMessage: 'AI 未返回有效大纲文本',
+      maxInputTokens: budgeted.budget.maxInputTokens
     }
   )
 })

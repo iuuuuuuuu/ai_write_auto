@@ -1,0 +1,253 @@
+- generic [ref=e1]:
+  - generic [ref=e6]:
+    - banner [ref=e7]:
+      - generic [ref=e8]:
+        - generic [ref=e9]:
+          - img [ref=e11]
+          - generic [ref=e12]:
+            - paragraph [ref=e13]: AI Studio
+            - paragraph [ref=e14]: AI 小说写作
+        - generic [ref=e15]:
+          - button [ref=e16]:
+            - img [ref=e17]
+          - button [ref=e18]:
+            - img [ref=e19]
+        - generic [ref=e20]:
+          - button "Ctrl+Shift+F" [ref=e21]:
+            - img [ref=e22]
+          - button [ref=e23]:
+            - img [ref=e24]
+          - button [ref=e25]:
+            - img [ref=e26]
+          - button [ref=e27]:
+            - img [ref=e28]
+          - button [ref=e29]:
+            - img [ref=e30]
+          - generic "admin" [ref=e31] [cursor=pointer]:
+            - generic [ref=e32]: A
+    - complementary [ref=e33]:
+      - navigation [ref=e34]:
+        - link "仪表盘" [ref=e35] [cursor=pointer]:
+          - /url: /dashboard
+          - img [ref=e36]
+        - link "AI 配置" [ref=e37] [cursor=pointer]:
+          - /url: /models
+          - img [ref=e38]
+        - link "通用偏好" [ref=e39] [cursor=pointer]:
+          - /url: /settings/general
+          - img [ref=e40]
+        - link "数据库与备份" [ref=e41] [cursor=pointer]:
+          - /url: /settings/database
+          - img [ref=e42]
+        - link "写作目标" [ref=e43] [cursor=pointer]:
+          - /url: /settings/writing
+          - img [ref=e44]
+        - link "写作技能" [ref=e45] [cursor=pointer]:
+          - /url: /settings/skills
+          - img [ref=e46]
+        - link "AI 用量" [ref=e47] [cursor=pointer]:
+          - /url: /settings/usage
+          - img [ref=e48]
+        - link "Open API" [ref=e49] [cursor=pointer]:
+          - /url: /settings/openapi
+          - img [ref=e50]
+        - link "回收站" [ref=e51] [cursor=pointer]:
+          - /url: /trash
+          - img [ref=e52]
+        - link "管理" [ref=e54] [cursor=pointer]:
+          - /url: /admin
+          - img [ref=e55]
+    - generic [ref=e216]:
+      - generic [ref=e217]:
+        - generic [ref=e220] [cursor=pointer]: 仪表盘
+        - generic [ref=e221] [cursor=pointer]:
+          - generic [ref=e223]: 恶魔皇帝霸道宠妃 · Ch.1 假象迷雾
+          - button [ref=e224]:
+            - img [ref=e225]
+      - button "刷新当前页面" [ref=e227]:
+        - img [ref=e228]
+    - main [ref=e56]:
+      - generic [ref=e57]:
+        - generic [ref=e60]:
+          - generic [ref=e61]:
+            - button [ref=e62]:
+              - img [ref=e63]
+            - generic [ref=e66]:
+              - generic "点击修改章节名" [ref=e67] [cursor=pointer]:
+                - paragraph [ref=e68]: Ch.1 假象迷雾
+                - img [ref=e69]
+              - button "AI 生成章节名" [ref=e70]:
+                - img [ref=e71]
+            - generic [ref=e72]:
+              - button "内容生成 mimo-v2.5-pro" [ref=e76]:
+                - img [ref=e78]
+                - generic [ref=e79]:
+                  - generic [ref=e80]: 内容生成
+                  - generic [ref=e81]: mimo-v2.5-pro
+              - button "采样 创意 · T 0.90" [ref=e82]:
+                - img [ref=e83]
+                - generic [ref=e84]:
+                  - generic [ref=e85]: 采样
+                  - generic [ref=e86]: 创意 · T 0.90
+              - button "建议" [ref=e88]:
+                - img [ref=e89]
+                - generic [ref=e90]: 建议
+              - button "生成" [ref=e91]:
+                - img [ref=e92]
+                - generic [ref=e93]: 生成
+            - generic [ref=e95]:
+              - button "快捷键（Ctrl + /）" [ref=e96]:
+                - img [ref=e97]
+              - button "禅模式" [ref=e98]:
+                - img [ref=e99]
+              - button [ref=e100] [cursor=pointer]:
+                - img [ref=e102]
+          - generic [ref=e103]:
+            - generic [ref=e104]:
+              - button [ref=e105]:
+                - img [ref=e106]
+              - generic [ref=e108]:
+                - button "章节" [ref=e109]
+                - button "角色" [ref=e110]
+                - button "版本" [ref=e111]
+                - button "笔记" [ref=e112]
+                - button "检查" [ref=e113]
+              - generic [ref=e114]:
+                - generic [ref=e116]:
+                  - generic [ref=e118]:
+                    - img [ref=e120]
+                    - generic [ref=e121]:
+                      - textbox "搜索章节" [ref=e122]
+                      - generic:
+                        - generic: 搜索章节
+                  - button "定位当前章节" [ref=e125]:
+                    - img [ref=e126]
+                  - button "工作流生成新章节" [ref=e127]:
+                    - img [ref=e128]
+                  - button "手动新建章节" [ref=e129]:
+                    - img [ref=e130]
+                  - button "已删除的章节" [ref=e131]:
+                    - img [ref=e132]
+                - generic [ref=e134]:
+                  - button "Ch.1 假象迷雾 3388 字" [ref=e135]:
+                    - generic [ref=e136]:
+                      - generic [ref=e137]: Ch.1
+                      - generic [ref=e138]: 假象迷雾
+                    - generic [ref=e140]: 3388 字
+                  - button "删除章节" [ref=e141]:
+                    - img [ref=e142]
+            - generic [ref=e143]:
+              - textbox [ref=e270]:
+                - paragraph [ref=e271]: 林薇的意识从一片混沌的黑暗中挣脱出来，首先感受到的不是疼痛，而是一种浸入骨髓的湿冷。硬邦邦的地面硌着她的肩胛骨，空气里飘着一股陈年尘埃混合着木头霉烂的气息，还有一丝极淡的、属于深宫特有的、冷寂的香灰味。她睁开眼，视线花了片刻才聚焦。
+                - paragraph [ref=e272]: 头顶是残破的房梁，蛛网在昏暗的光线里垂挂。身下是冰冷潮湿的石砖，缝隙里长着暗绿的苔藓。她撑着手臂想坐起来，腕上沉甸甸的触感让她动作一顿——那里套着一只成色黯淡的银镯，样式古朴，绝非她所有。一个陌生的、属于“林妃”的记忆碎片猛地刺入脑海：侍寝夜，暴戾的皇帝，一句“赏”，然后是被拖行，最后是眼前这间破败宫殿的门被重重关上。
+                - paragraph [ref=e273]: 她不是在追更那本《冷宫皇后传》吗？猝死穿越？穿成了书里那个开场侍寝就被打入冷宫、活不过三章的同名炮灰宠妃？
+                - paragraph [ref=e274]: 林薇，不，现在是林妃，没有尖叫，没有哭泣。她只是深深地吸了一口这冷宫里污浊的空气，强迫自己将那个宅女的灵魂压进这具陌生躯体的最深处。哭闹和慌乱是奢侈品，在这里，它们直接等价于死亡。她闭上眼，将原书剧情飞快地过了一遍。原书里，这位林妃性子怯懦，入冷宫后惶惶不可终日，不到一个月就“病逝”了。病逝？怕是有人不想让她活。
+                - paragraph [ref=e275]: 她再次睁开眼，目光已经变得冷静，甚至有些疏离，像是在打量一间刚租下的、条件极差但不得不入住的廉价公寓。她仔细活动了一下手脚，除了虚弱和隐约的酸痛，没有明显外伤。原主的记忆告诉她，皇帝只是厌弃，并未当场施以刑罚。这是第一个微小的、可以利用的“规则”——厌弃，意味着暂时被遗忘，而非被钉死在必杀名单上。
+                - paragraph [ref=e276]: 遗忘，就有缝隙。
+                - paragraph [ref=e277]: 她扶着斑驳的墙壁慢慢站起身，开始系统地检查这个她未来的“生存据点”。宫殿显然废弃已久，主殿的匾额字迹模糊，只能隐约辨出一个“漪”字。庭院荒草及膝，假山倾颓，唯一还算完整的是一口早已干涸的井。她没有贸然靠近井口，只是远远看了一眼。原书里没提这口井，但深宫枯井，往往不是什么好去处。
+                - paragraph [ref=e278]: 她的注意力被主殿侧后方一段半塌的楼梯吸引。楼梯通往一处二层的阁楼，木质结构腐朽得厉害，但依稀还能看出曾经的规制。林妃小心地踩上去，脚下木板发出不堪重负的呻吟。她控制着体重，一步步挪到阁楼残存的窗口。
+                - paragraph [ref=e279]: 视野豁然开朗。
+                - paragraph [ref=e280]: 从这里，虽然不能看到整个宫廷的全貌，但可以清晰地俯瞰到漪澜苑（这冷宫原名）外围的一条夹道，以及远处部分宫殿的飞檐斗拱。更重要的是，夹道对面，隐约可见一片灯火尚明的区域，根据原主记忆和原书描述，那应该是御膳房所在的方向，以及通往各宫的主要路径之一。更远处，宫墙巍峨，隔绝了内外，也划定了这个世界的边界。
+                - paragraph [ref=e281]: 一个天然的、隐蔽的观察点。
+                - paragraph [ref=e282]: 林妃的心跳微微加快，但不是因为恐惧，而是一种近乎职业性的兴奋，就像找到了一个可以免费观看全景且无人打扰的VIP座位。在宫廷这个信息即生命的战场，谁能掌握更多未被加工的原始动态，谁就多了一分活下来的机会。这个阁楼，就是她的“雷达站”。
+                - paragraph [ref=e283]: 她退回相对安全的一层地面，靠着一根粗大的柱子坐下，开始整理思绪。生存策略需要分阶段。短期，活下去，避开明枪暗箭。中期，搞清楚资源网络，比如御膳房。长期……原书剧情她记得大半，但谁知道穿越会不会引起蝴蝶效应？皇帝那句“赏”和看她最后一眼的深沉，总觉得和原书描写的单纯暴戾略有出入。是剧情偏移，还是原书作者描写不足？
+                - paragraph [ref=e284]: 现在不是深究的时候。当前首要威胁是守卫。冷宫通常不会派驻重兵，但一定有定时巡逻，以防被废弃的宫殿成为藏污纳垢或传递消息的地方。根据原主零碎的、惊惶的记忆，以及原书里对宫廷巡逻规则的模糊提及（主要是为了制造主角偶遇或遇险的剧情），林妃开始推算。
+                - paragraph [ref=e285]: 白天守卫稀疏，重点在夜间。夜间巡逻通常以更次为准，子时、寅时各一次可能性最大。巡逻路线？漪澜苑位置偏僻，大概率不是主线路，但会作为支线被覆盖。巡逻人数？冷宫区域，两人一组，最多三人。他们首要任务是防止外人闯入和内部有人逃出，其次才是监视里面的人——一个已被厌弃的、手无缚鸡之力的前妃子，在他们眼里恐怕和家具没什么区别。
+                - paragraph [ref=e286]: 这“家具”属性，恰恰是最好的保护色。
+                - paragraph [ref=e287]: 她需要验证自己的推测，并找到巡逻的盲区或规律。接下来的几个时辰，林妃没有浪费体力去探索更多区域，而是将阁楼观察点和一层主殿的几个角落反复比较。她发现主殿东北角有一片区域，被倾倒的破旧屏风和残缺的博古架遮挡，从正门和主要窗户看过来都是死角，但靠近那里的一扇高窗，其破损程度恰好允许一道狭窄的视线投向庭院入口的方向。
+                - paragraph [ref=e288]: 一个完美的躲藏兼预警点。
+                - paragraph [ref=e289]: 时间在寂静中缓慢流逝。当窗外的光线彻底暗下，只有微弱的月光透过破窗洒入时，林妃已经调整好了呼吸，藏身在东北角的障碍物后。她的心跳平稳，大脑却高度运转，像一台设定好程序的机器，分析着风声、远处隐约的梆子声，以及自己血液流动的声响。
+                - paragraph [ref=e290]: 子时刚过不久，庭院入口方向传来了极轻的、规律的脚步声。两个人，一前一后，步子不疾不徐，带着一种例行公事的倦怠。皮靴底摩擦着庭院里的碎石和杂草，发出细碎的沙沙声。他们没有进殿，只是在殿门外停顿了片刻。
+                - paragraph [ref=e291]: “……里面那位，没什么动静吧？”一个略显沙哑的声音问，压得很低。 “能有什么动静？吓都吓破胆了。主子吩咐看着别死了就行。”另一个声音回答，带着不耐烦。 脚步声重新响起，似乎绕着殿外围走了半圈，检查了一下门窗。林妃透过高窗缝隙，看到两个模糊的提灯身影一晃而过，灯光将他们的影子拉得长长的，投在斑驳的墙上。
+                - paragraph [ref=e292]: 没有进殿搜查。符合她对“监视”而非“看守”的判断。
+                - paragraph [ref=e293]: 脚步声渐渐远去，消失在夜色里。
+                - paragraph [ref=e294]: 林妃没有立刻动。她又等了足足一刻钟，直到确认周围再无其他声息，才无声地吐出一口长气。第一次危机，利用信息差和冷静预判，成功规避。没有惊险的躲藏，没有偶然的巧合，只有基于观察和推理的、近乎机械的风险控制。
+                - paragraph [ref=e295]: 她从藏身处挪出来，重新回到阁楼窗边。夜色深沉，远处宫殿的灯火星星点点，与头顶疏朗的寒星相映。御膳房方向似乎还亮着光，那是宫廷在夜晚也不会完全停止运转的少数几个地方之一，关系着所有人的口腹，也维系着一条隐秘的物资流。
+                - paragraph [ref=e296]: 食物、水、保暖的衣物、可能的药品……这些都是稀缺资源。她一个失势的妃子，按例份恐怕连残羹冷炙都未必能保证。御膳房，是必须尝试接触的节点。那里的人，或许是太监，或许是宫女，他们处于宫廷食物链的底端，但也掌握着最细微的流动信息，并且，他们对上层的变动最为敏感，也最需要可能的“意外”来改善自身处境。
+                - paragraph [ref=e297]: 风险极高，但收益也可能极大。这就像一个复杂的优惠券叠加逻辑，需要精确计算每一次接触的成本和预期回报，避免触发系统（宫廷规则）的警报。
+                - paragraph [ref=e298]: 她将目光从御膳房方向收回，投向脚下这座破败的漪澜苑。除了作为观察点和藏身处，这里是否还藏着什么？原书里，冷宫往往是旧物堆积、秘密掩埋之处。那位真正的林妃，或者更早的住客，有没有留下点什么？
+                - paragraph [ref=e299]: 一个念头闪过。她想起刚才躲藏时，那倾倒的屏风后面，似乎露出一角颜色不同的东西，不像朽木或尘土。当时情势不明，她没有分心查看。
+                - paragraph [ref=e300]: 现在，巡逻刚过，是相对安全的窗口期。
+                - paragraph [ref=e301]: 林妃再次下楼，回到东北角。她小心地挪开一块断裂的屏风木条，借着从高窗透进的、极其微弱的月光，看到下面压着一个褪色的锦缎小包，只有巴掌大小，颜色暗沉，几乎与灰尘融为一体。她没有贸然用手去碰，而是折了一小截相对干净的枯枝，轻轻将它拨了出来。
+                - paragraph [ref=e302]: 锦缎触手粗糙，但缝线还算紧密。里面似乎有硬物。她犹豫了一下，将小包揣入怀中。不是现在打开的时候。她需要一个更安全、光线更好的时机，也需要确认这里面的东西会不会带来意想不到的麻烦——无论是福是祸，在冷宫，意外往往伴随着风险。
+                - paragraph [ref=e303]: 重新回到阁楼，林妃背靠着冰冷的墙壁坐下。夜凉如水，寒意从石砖和墙壁渗入身体。她环抱着双臂，不是出于脆弱，而是为了保存热量。眼睛适应了黑暗，能更清晰地看到远处宫殿的轮廓。
+                - paragraph [ref=e304]: 第一次危机过去了。初步的生存策略在脑海中成型：利用阁楼观察，摸清巡逻规律；尝试与御膳房建立最低限度、安全的物资联系；彻底搜查漪澜苑，寻找任何可能有用的旧物或线索；最重要的是，在所有行动中，保持“被厌弃的林妃”这个外壳，不露任何破绽，不引起任何超出预期的注意。
+                - paragraph [ref=e305]: 剧情已经开始了。她这个炮灰，没有按照原书的剧本“病逝”。那么，皇帝、太后、其他嫔妃……那些原本围绕着“林妃速死”这个节点运转的角色和势力，会因为她的“未死”而产生怎样的涟漪？是根本不在意，还是……已经有人开始察觉不对？
+                - paragraph [ref=e306]: 她摸了摸怀中那个硬邦邦的锦缎小包，隔着粗糙的布料，能感觉到里面物件的轮廓。
+                - paragraph [ref=e307]: 夜还很长。而她，有的是耐心。
+              - generic [ref=e150]:
+                - generic [ref=e151]:
+                  - generic [ref=e152]:
+                    - img [ref=e153]
+                    - text: 已同步
+                  - generic [ref=e155]: 3,388 字
+                  - generic [ref=e156]: 76 行
+                - generic [ref=e158]: 目标已达成
+                - generic "控制本次生成允许输出的最大 token 数" [ref=e160]: ~5082 tokens
+        - generic [ref=e161]: AI Novel Writing
+  - generic:
+    - img
+  - generic [ref=e311]:
+    - button "Toggle Nuxt DevTools" [ref=e312] [cursor=pointer]:
+      - img [ref=e313]
+    - generic "Page load time" [ref=e316]:
+      - generic [ref=e317]: "207"
+      - generic [ref=e318]: ms
+    - button "Toggle Component Inspector" [ref=e320] [cursor=pointer]:
+      - img [ref=e321]
+  - dialog [ref=e326]:
+    - heading "生成章节 close" [ref=e327]:
+      - heading "生成章节" [ref=e328]
+      - button "close" [ref=e329] [cursor=pointer]:
+        - img [ref=e331]
+    - generic [ref=e335]:
+      - generic [ref=e337]:
+        - generic [ref=e338]:
+          - generic [ref=e341]: "1"
+          - generic [ref=e344]: 本章大纲
+        - generic [ref=e346]:
+          - generic [ref=e349]: "2"
+          - generic [ref=e352]: 推荐角色
+        - generic [ref=e354]:
+          - generic [ref=e357]: "3"
+          - generic [ref=e360]: 大致剧情
+        - generic [ref=e362]:
+          - generic [ref=e365]: "4"
+          - generic [ref=e368]: 上下文确认
+        - generic [ref=e370]:
+          - generic [ref=e373]: "5"
+          - generic [ref=e376]: 生成正文
+      - alert [ref=e377]:
+        - generic [ref=e379]: 先确认本章大纲，再按大纲推荐角色，最后补充剧情要求后生成正文。
+      - generic [ref=e380]:
+        - generic [ref=e381]:
+          - generic [ref=e383]: 本章大纲
+          - generic [ref=e386]:
+            - textbox "确认或修改本章大纲" [active] [ref=e387]
+            - generic: 确认或修改本章大纲
+        - generic [ref=e389]:
+          - generic [ref=e391]: 大纲生成提示词
+          - textbox "可选：给 AI 一个本章规划方向" [ref=e395]: 第 1 章「假象迷雾」是小说的开篇章节，需要快速建立世界观、引入主角、制造悬念。开头要有吸引力，让读者想继续读下去。避免大段背景介绍，用行动和对话展现世界。
+        - generic [ref=e397]:
+          - button "生成/重拟大纲" [ref=e398] [cursor=pointer]:
+            - generic [ref=e399]: 生成/重拟大纲
+          - button "保存大纲" [disabled] [ref=e400]:
+            - generic [ref=e401]: 保存大纲
+        - separator [ref=e402]
+        - paragraph [ref=e404]: 或让 AI 一次给出多个方向的大纲候选，选其一填入上方。
+        - generic [ref=e405]:
+          - generic [ref=e406]:
+            - generic [ref=e407]: 候选数
+            - textbox "请输入" [ref=e412]: "3"
+            - button "AI 生成大纲候选" [ref=e413] [cursor=pointer]:
+              - img [ref=e415]
+              - generic [ref=e419]: AI 生成大纲候选
+          - paragraph [ref=e420]: 点击右上方按钮生成多个大纲候选
+    - generic [ref=e421]:
+      - button "取消" [ref=e422] [cursor=pointer]:
+        - generic [ref=e423]: 取消
+      - generic [ref=e424]:
+        - button "上一步" [disabled] [ref=e425]:
+          - generic [ref=e426]: 上一步
+        - button "下一步" [disabled] [ref=e427]:
+          - generic [ref=e428]: 下一步

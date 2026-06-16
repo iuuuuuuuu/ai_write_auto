@@ -30,7 +30,7 @@ const generateSchema = z.object({
   topP: z.number().min(0.01).max(1).optional(),
   thinkingEnabled: z.boolean().optional(),
   reasoningEffort: z.enum(['low', 'medium', 'high']).optional(),
-  maxTokens: z.number().int().min(256).max(128000).optional(),
+  maxTokens: z.number().int().min(256).max(1_000_000).optional(),
   aiConfigId: z.number().int().positive().optional(),
   workflowPlanId: z.number().int().positive().optional(),
   skillIds: z.array(z.number().int().positive()).optional(),

@@ -1412,6 +1412,70 @@ export function buildChapterOutlinePrompt(context: {
   ]
 }
 
+export function buildChapterOutlineCandidatesPrompt(context: {
+  novel: {
+    title: string
+    genre?: string | null
+    worldSetting?: string | null
+    styleGuide?: string | null
+  }
+  chapter: { chapterNumber: number; title: string }
+  characters?: Array<{ name: string; description?: string | null }>
+  idea?: string | null
+  currentOutline?: string | null
+  existingOutlines?: Array<{ chapterNumber: number; description: string }>
+  count: number
+  diversitySeed?: string | null
+}): Array<{ role: 'system' | 'user'; content: string }> {
+  const worldContext =
+    context.novel.worldSetting ?
+      `\n世界观设定：${context.novel.worldSetting.slice(0, CONTEXT_TRUNCATE_WORLD)}`
+    : ''
+  const styleContext =
+    context.novel.styleGuide ?
+      `\n写作风格：${context.novel.styleGuide.slice(0, 800)}`
+    : ''
+  const characterContext =
+    context.characters?.length ?
+      `\n相关角色：${context.characters
+        .slice(0, 15)
+        .map(
+          (character) =>
+            `${character.name}${character.description ? `（${character.description}）` : ''}`
+        )
+        .join('、')}`
+    : ''
+  const nearbyOutlines = (context.existingOutlines || [])
+    .filter(
+      (outline) =>
+        outline.chapterNumber !== context.chapter.chapterNumber &&
+        Math.abs(outline.chapterNumber - context.chapter.chapterNumber) <= 3
+    )
+    .sort((left, right) => left.chapterNumber - right.chapterNumber)
+    .map((outline) => `第${outline.chapterNumber}章：${outline.description}`)
+    .join('\n')
+  const seed = context.diversitySeed || 'default'
+
+  return [
+    {
+      role: 'system',
+      content: `你是一位专业的小说章节策划师。请为第 ${context.chapter.chapterNumber} 章生成 ${context.count} 个不同方向的本章大纲候选，供作者择一。
+只返回严格 JSON 数组，数组必须恰好 ${context.count} 个对象，每个元素必须包含：summary、angle、focus。
+输出的第一个字符必须是 [，最后一个字符必须是 ]。
+候选之间必须显著不同：切入事件、推进重点、人物关系侧重至少两项不能重复。
+字段要求：
+- summary：可直接写入编辑器的本章大纲正文，2-4 句，描述本章发生什么、推进到哪。
+- angle：本候选的切入角度或主题，一句话。
+- focus：1-3 条本章侧重点（数组）。
+不要输出思考过程，不要 Markdown，不要代码块，不要解释。`
+    },
+    {
+      role: 'user',
+      content: `小说标题：${context.novel.title}\n类型：${context.novel.genre || '未指定'}${worldContext}${styleContext}${characterContext}\n章节：第${context.chapter.chapterNumber}章「${context.chapter.title}」\n当前本章大纲：${context.currentOutline || '暂无'}\n用户规划方向：${context.idea || '请按小说设定自然规划'}\n创意随机种子：${seed}${nearbyOutlines ? `\n邻近章节大纲：\n${nearbyOutlines}` : ''}`
+    }
+  ]
+}
+
 export function buildChapterPlanGenerationPrompt(context: {
   novel: {
     title: string
@@ -2081,5 +2145,118 @@ export function buildQueryPlanningPrompt(context: {
 示例：["主角林川与师父的恩怨", "黑塔伏笔的最初描写", "女主角当前的处境与目标"]`
     },
     { role: 'user', content: userPrompt }
+  ]
+}
+
+export function buildChapterPlanCandidatesPrompt(context: {
+  novel: {
+    title: string
+    genre?: string | null
+    worldSetting?: string | null
+    styleGuide?: string | null
+  }
+  chapter: { chapterNumber: number; title: string }
+  chapterOutline: string
+  characters?: Array<{ name: string; description?: string | null }>
+  outlines?: Array<{ chapterNumber: number; description: string }>
+  count: number
+  diversitySeed?: string | null
+}): Array<{ role: 'system' | 'user'; content: string }> {
+  const worldContext =
+    context.novel.worldSetting ?
+      `\n世界观设定：${context.novel.worldSetting.slice(0, CONTEXT_TRUNCATE_WORLD)}`
+    : ''
+  const styleContext =
+    context.novel.styleGuide ?
+      `\n写作风格：${context.novel.styleGuide.slice(0, 800)}`
+    : ''
+  const characterContext =
+    context.characters?.length ?
+      `\n可用角色：${context.characters
+        .slice(0, 15)
+        .map(
+          (character) =>
+            `${character.name}${character.description ? `（${character.description}）` : ''}`
+        )
+        .join('、')}`
+    : ''
+  const seed = context.diversitySeed || 'default'
+
+  return [
+    {
+      role: 'system',
+      content: `你是一位专业的小说章节策划师。请基于本章大纲生成 ${context.count} 个可执行的「大致剧情计划」候选，供作者择一。
+只返回严格 JSON 数组，数组必须恰好 ${context.count} 个对象，每个元素必须包含：label、goal、conflict、turningPoint、beats、mustInclude、avoid、interestHooks、pacing、protocol。
+输出的第一个字符必须是 [，最后一个字符必须是 ]。
+候选之间必须显著不同：核心冲突、关键转折、节奏侧重至少两项不能重复。
+字段要求：
+- label：本候选的差异化标签，4-12 字。
+- goal：本章主角要主动达成的具体目标。
+- conflict：本章外部压力与人物两难。
+- turningPoint：本章局面发生变化的具体事件或发现。
+- beats：3-5 条按发生顺序的可执行剧情动作（数组）。
+- mustInclude：本章必须出现的人物/事件/物件/设定（数组）。
+- avoid：本章应避免的提前揭露/跑偏/破坏设定（数组）。
+- interestHooks：1-3 条悬念、爽点或反转（数组）。
+- pacing：情绪推进与节奏控制要求。
+- protocol：需遵守的称谓、身份、礼制或设定补充。
+不要输出思考过程，不要 Markdown，不要代码块，不要解释。`
+    },
+    {
+      role: 'user',
+      content: `小说标题：${context.novel.title}\n类型：${context.novel.genre || '未指定'}${worldContext}${styleContext}${characterContext}\n章节：第${context.chapter.chapterNumber}章「${context.chapter.title}」\n本章大纲：${context.chapterOutline}\n创意随机种子：${seed}`
+    }
+  ]
+}
+
+export function buildProseOpeningCandidatesPrompt(context: {
+  novel: {
+    title: string
+    genre?: string | null
+    worldSetting?: string | null
+    styleGuide?: string | null
+  }
+  chapter: { chapterNumber: number; title: string }
+  chapterOutline?: string | null
+  planSummary?: string | null
+  previousTail?: string | null
+  count: number
+  openingWords?: number
+  diversitySeed?: string | null
+}): Array<{ role: 'system' | 'user'; content: string }> {
+  const worldContext =
+    context.novel.worldSetting ?
+      `\n世界观设定：${context.novel.worldSetting.slice(0, CONTEXT_TRUNCATE_WORLD)}`
+    : ''
+  const styleContext =
+    context.novel.styleGuide ?
+      `\n写作风格：${context.novel.styleGuide.slice(0, 800)}`
+    : ''
+  const planContext =
+    context.planSummary ? `\n剧情计划：${context.planSummary}` : ''
+  const tailContext =
+    context.previousTail ?
+      `\n上一章结尾（用于衔接）：${context.previousTail.slice(-600)}`
+    : ''
+  const openingWords = context.openingWords || 300
+  const seed = context.diversitySeed || 'default'
+
+  return [
+    {
+      role: 'system',
+      content: `你是一位资深小说家。请为第 ${context.chapter.chapterNumber} 章写 ${context.count} 个风格/切入不同的开头候选，供作者择一后续写整章。
+只返回严格 JSON 数组，数组必须恰好 ${context.count} 个对象，每个元素必须包含：opening、hook、tone。
+输出的第一个字符必须是 [，最后一个字符必须是 ]。
+候选之间必须显著不同：开场视角、切入场景、情绪基调至少两项不能重复。
+字段要求：
+- opening：可直接作为本章开头的正文片段，约 ${openingWords} 字，正文本身不要带章节号或标题。
+- hook：这个开头的看点/钩子，一句话。
+- tone：这个开头的基调或风格，一句话。
+不要输出思考过程，不要 Markdown，不要代码块，不要解释。opening 内部换行请用 \\n。`
+    },
+    {
+      role: 'user',
+      content: `小说标题：${context.novel.title}\n类型：${context.novel.genre || '未指定'}${worldContext}${styleContext}\n章节：第${context.chapter.chapterNumber}章「${context.chapter.title}」\n本章大纲：${context.chapterOutline || '暂无'}${planContext}${tailContext}\n创意随机种子：${seed}`
+    }
   ]
 }

@@ -4,6 +4,7 @@ import { resolveUserAiConfig } from '../../utils/ai-configs'
 import { buildDescriptionCandidatesPrompt } from '../../utils/ai-prompts'
 import {
   collectAiStreamWithUsage,
+  JSON_CONTINUATION_PROMPT,
   prepareBudgetedAiOptions,
   recordUsage,
   standardAiBudgetOptions
@@ -70,7 +71,13 @@ export default defineEventHandler(async (event) => {
   )
 
   const { content, inputTokens, outputTokens } = await collectAiStreamWithUsage(
-    budgeted.options
+    budgeted.options,
+    undefined,
+    {
+      continuationPrompt: JSON_CONTINUATION_PROMPT,
+      trimIncompleteEnding: false,
+      maxInputTokens: budgeted.budget.maxInputTokens
+    }
   )
   await recordUsage(
     {

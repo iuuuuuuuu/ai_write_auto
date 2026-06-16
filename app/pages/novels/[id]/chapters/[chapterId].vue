@@ -10,6 +10,7 @@ import { Icon } from '@iconify/vue'
 import GenerationContextPreview from '../../../../components/novel/GenerationContextPreview.vue'
 import { computeLineDiff, type DiffLine } from '../../../../utils/diff'
 import { consumeSSEStream } from '../../../../utils/sse-stream'
+import { extractCompleteJsonObjects } from '../../../../utils/partial-json'
 import {
   buildDefaultChapterOutlineIdea,
   cleanAiChapterTitle,
@@ -796,6 +797,92 @@ const chapterPlanForm = reactive<ChapterPlanForm>({
   pacing: '',
   protocol: ''
 })
+
+// 全流程多候选（大纲 / 剧情计划 / 正文开头）——让用户把控方向，数量可指定
+interface ChapterOutlineCandidate {
+  summary: string
+  angle: string
+  focus: string[]
+}
+interface ChapterPlanCandidateItem {
+  label: string
+  goal: string
+  conflict: string
+  turningPoint: string
+  beats: string[]
+  mustInclude: string[]
+  avoid: string[]
+  interestHooks: string[]
+  pacing: string
+  protocol: string
+}
+interface ProseOpeningCandidate {
+  opening: string
+  hook: string
+  tone: string
+}
+
+const outlineCandidateCount = ref(3)
+const outlineCandidates = ref<ChapterOutlineCandidate[]>([])
+const outlineCandidateIndex = ref<number | null>(null)
+const generatingOutlineCandidates = ref(false)
+
+const planCandidateCount = ref(3)
+const planCandidates = ref<ChapterPlanCandidateItem[]>([])
+const planCandidateIndex = ref<number | null>(null)
+const generatingPlanCandidates = ref(false)
+
+const openingCandidateCount = ref(3)
+const openingCandidates = ref<ProseOpeningCandidate[]>([])
+const openingCandidateIndex = ref<number | null>(null)
+const generatingOpeningCandidates = ref(false)
+const chosenOpening = ref('')
+
+const outlineCandidateItems = computed(() =>
+  outlineCandidates.value.map((candidate) => ({
+    subtitle: candidate.angle,
+    body: candidate.summary,
+    tags: candidate.focus
+  }))
+)
+const planCandidateItems = computed(() =>
+  planCandidates.value.map((candidate) => ({
+    title: candidate.label,
+    body: [
+      `目标：${candidate.goal}`,
+      `冲突：${candidate.conflict}`,
+      `转折：${candidate.turningPoint}`,
+      candidate.beats.length ? `节拍：${candidate.beats.join('；')}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n'),
+    tags: candidate.interestHooks
+  }))
+)
+const openingCandidateItems = computed(() =>
+  openingCandidates.value.map((candidate) => ({
+    subtitle: candidate.tone,
+    body: candidate.opening,
+    tags: candidate.hook ? [candidate.hook] : []
+  }))
+)
+
+// 角色候选（Step 2 空书可一键造角色）—— 多选，勾选后批量落库
+interface GeneratedCharacterCandidate {
+  name?: string
+  description?: string
+  traits?: string
+  [key: string]: unknown
+}
+const characterCandidateCount = ref(3)
+const characterCandidates = ref<GeneratedCharacterCandidate[]>([])
+const selectedCharacterCandidates = ref<Set<number>>(new Set())
+const generatingCharacterCandidates = ref(false)
+const creatingCharacters = ref(false)
+const hasCharacterCandidates = computed(
+  () => characterCandidates.value.length > 0
+)
+
 const zenMode = ref(false)
 const zenFontSize = ref(Number(preferences.value?.zen_font_size || 18))
 const zenFontFamily = ref(preferences.value?.zen_font_family || 'serif')
@@ -2025,6 +2112,7 @@ function openGenerateWizard(prefill?: GenerateWizardPrefill) {
   }
   generationContextSelection.value = null
   generationContextReady.value = false
+  resetWorkflowCandidates()
   showGenerateDialog.value = true
 }
 
@@ -2038,7 +2126,13 @@ function applyRecommendedCharacters() {
 }
 
 function buildFinalGenerateDirection() {
-  return [generateDirection.value.trim(), chapterPlanDirection.value]
+  return [
+    generateDirection.value.trim(),
+    chapterPlanDirection.value,
+    chosenOpening.value.trim() ?
+      `【本章开头（请据此自然续写整章，保持衔接与风格）】\n${chosenOpening.value.trim()}`
+    : ''
+  ]
     .filter(Boolean)
     .join('\n\n')
 }
@@ -2313,6 +2407,268 @@ async function acceptCurrentChapterPlan() {
   } finally {
     acceptingChapterPlan.value = false
   }
+}
+
+// ===== 多候选：大纲 / 剧情计划 / 正文开头 =====
+/**
+ * 候选流式生成：边收 SSE 边用 extractCompleteJsonObjects 把已写完的候选逐张推入列表，
+ * 让卡片一张张浮现；done 时用服务端清洗后的 parsedJson 定稿覆盖。
+ */
+async function streamCandidates<T>(input: {
+  url: string
+  body: Record<string, unknown>
+  target: Ref<T[]>
+  indexRef?: Ref<number | null>
+  label: string
+}) {
+  input.target.value = []
+  if (input.indexRef) input.indexRef.value = null
+  let buffer = ''
+  await consumeSSEStream({
+    url: input.url,
+    body: input.body,
+    useRAF: true,
+    onChunk: (chunk) => {
+      buffer += chunk
+      const objs = extractCompleteJsonObjects(buffer) as T[]
+      if (objs.length) input.target.value = objs
+    },
+    onDone: (_full, parsedJson) => {
+      if (Array.isArray(parsedJson) && parsedJson.length) {
+        input.target.value = parsedJson as T[]
+        message.success(`已生成 ${parsedJson.length} 个${input.label}`)
+      } else if (!input.target.value.length) {
+        message.warning(`AI 未返回有效${input.label}`)
+      }
+    },
+    onError: (err) => message.error(err)
+  })
+}
+
+async function generateOutlineCandidates() {
+  if (!chapter.value || generatingOutlineCandidates.value) return
+  generatingOutlineCandidates.value = true
+  try {
+    await streamCandidates<ChapterOutlineCandidate>({
+      url: '/api/ai/generate-chapter-outline-candidates',
+      body: {
+        novelId: novelId.value,
+        chapterId: chapter.value.id,
+        count: outlineCandidateCount.value,
+        idea:
+          outlineIdea.value.trim() ||
+          chapterOutlineDraft.value.trim() ||
+          undefined,
+        currentOutline: chapterOutlineDraft.value.trim() || undefined,
+        existingOutlines: sortedNovelOutlines.value.map((outline) => ({
+          chapterNumber: outline.chapterNumber,
+          description: outline.description
+        })),
+        aiConfigId: selectedAiConfigId.value
+      },
+      target: outlineCandidates,
+      indexRef: outlineCandidateIndex,
+      label: '大纲候选'
+    })
+  } catch {
+    /* onError 已提示；中止无需额外提示 */
+  } finally {
+    generatingOutlineCandidates.value = false
+  }
+}
+
+watch(outlineCandidateIndex, (index) => {
+  if (index == null) return
+  const candidate = outlineCandidates.value[index]
+  if (!candidate) return
+  chapterOutlineDraft.value = candidate.summary
+  applyRecommendedCharacters()
+})
+
+async function generatePlanCandidates() {
+  if (generatingPlanCandidates.value) return
+  const outline = chapterOutlineDraft.value.trim()
+  if (!outline) {
+    message.warning('请先确认本章大纲')
+    return
+  }
+  generatingPlanCandidates.value = true
+  try {
+    await streamCandidates<ChapterPlanCandidateItem>({
+      url: '/api/ai/generate-chapter-plan-candidates',
+      body: {
+        novelId: novelId.value,
+        chapterId: chapterId.value,
+        chapterOutline: outline,
+        count: planCandidateCount.value,
+        characterIds: Array.from(selectedCharacterIds.value),
+        aiConfigId: selectedAiConfigId.value
+      },
+      target: planCandidates,
+      indexRef: planCandidateIndex,
+      label: '剧情计划候选'
+    })
+  } catch {
+    /* onError 已提示 */
+  } finally {
+    generatingPlanCandidates.value = false
+  }
+}
+
+async function applyPlanCandidate(candidate: ChapterPlanCandidateItem) {
+  chapterPlanForm.goal = candidate.goal
+  chapterPlanForm.conflict = candidate.conflict
+  chapterPlanForm.turningPoint = candidate.turningPoint
+  chapterPlanForm.beats = candidate.beats.join('\n')
+  chapterPlanForm.mustInclude = candidate.mustInclude.join('\n')
+  chapterPlanForm.avoid = candidate.avoid.join('\n')
+  chapterPlanForm.interestHooks = candidate.interestHooks.join('\n')
+  chapterPlanForm.pacing = candidate.pacing
+  chapterPlanForm.protocol = candidate.protocol
+  // 落库为可验收草稿（与 generateChapterPlan 末尾一致），让「验收计划」可用
+  try {
+    const response = await $fetch<ChapterPlanResponse>(
+      '/api/ai/save-chapter-plan',
+      {
+        method: 'POST',
+        body: {
+          novelId: novelId.value,
+          chapterId: chapterId.value,
+          plan: buildEditableChapterPlan()
+        }
+      }
+    )
+    currentWorkflowPlanId.value = response.planId
+    acceptedWorkflowPlanId.value =
+      response.status === 'accepted' ? response.planId : null
+    chapterPlanIssues.value = response.validation.issues
+    chapterPlanBlocked.value = response.validation.blocked
+    if (response.validation.blocked) {
+      message.warning('已套用候选，但存在阻断问题，请修订后再验收')
+    } else if (!acceptedWorkflowPlanId.value) {
+      // 无阻断 → 自动验收，省去单独点「验收计划」
+      await acceptCurrentChapterPlan()
+    }
+  } catch (error: unknown) {
+    message.error(getErrorMessage(error))
+  }
+}
+
+watch(planCandidateIndex, (index) => {
+  if (index == null) return
+  const candidate = planCandidates.value[index]
+  if (!candidate) return
+  void applyPlanCandidate(candidate)
+})
+
+async function generateOpeningCandidates() {
+  if (!chapter.value || generatingOpeningCandidates.value) return
+  generatingOpeningCandidates.value = true
+  try {
+    await streamCandidates<ProseOpeningCandidate>({
+      url: '/api/ai/generate-prose-opening-candidates',
+      body: {
+        novelId: novelId.value,
+        chapterId: chapter.value.id,
+        chapterOutline: chapterOutlineDraft.value.trim() || undefined,
+        planSummary: chapterPlanDirection.value || undefined,
+        count: openingCandidateCount.value,
+        aiConfigId: selectedAiConfigId.value
+      },
+      target: openingCandidates,
+      indexRef: openingCandidateIndex,
+      label: '开头候选'
+    })
+  } catch {
+    /* onError 已提示 */
+  } finally {
+    generatingOpeningCandidates.value = false
+  }
+}
+
+watch(openingCandidateIndex, (index) => {
+  if (index == null) {
+    chosenOpening.value = ''
+    return
+  }
+  chosenOpening.value = openingCandidates.value[index]?.opening || ''
+})
+
+async function generateCharacterCandidates() {
+  if (generatingCharacterCandidates.value) return
+  generatingCharacterCandidates.value = true
+  selectedCharacterCandidates.value = new Set()
+  try {
+    await streamCandidates<GeneratedCharacterCandidate>({
+      url: `/api/novels/${novelId.value}/characters/generate`,
+      body: { count: characterCandidateCount.value },
+      target: characterCandidates,
+      label: '角色候选'
+    })
+    // 默认全选，方便一键创建
+    selectedCharacterCandidates.value = new Set(
+      characterCandidates.value.map((_, index) => index)
+    )
+  } catch {
+    /* onError 已提示 */
+  } finally {
+    generatingCharacterCandidates.value = false
+  }
+}
+
+function toggleCharacterCandidate(index: number) {
+  const next = new Set(selectedCharacterCandidates.value)
+  if (next.has(index)) next.delete(index)
+  else next.add(index)
+  selectedCharacterCandidates.value = next
+}
+
+async function createSelectedCharacters() {
+  const picks = characterCandidates.value.filter((_, index) =>
+    selectedCharacterCandidates.value.has(index)
+  )
+  if (!picks.length) {
+    message.warning('请先勾选要创建的角色')
+    return
+  }
+  creatingCharacters.value = true
+  try {
+    const beforeIds = new Set((allCharacters.value || []).map((c) => c.id))
+    const result = await $fetch<{ created: number }>(
+      `/api/novels/${novelId.value}/characters-batch`,
+      { method: 'POST', body: { characters: picks } }
+    )
+    if (!result.created) {
+      message.warning('所选角色与现有角色重名，未新增')
+      return
+    }
+    await refreshAllCharacters()
+    const newIds = (allCharacters.value || [])
+      .filter((c) => !beforeIds.has(c.id))
+      .map((c) => c.id)
+    const next = new Set(selectedCharacterIds.value)
+    for (const id of newIds) next.add(id)
+    selectedCharacterIds.value = next
+    characterCandidates.value = []
+    selectedCharacterCandidates.value = new Set()
+    message.success(`已创建并选中 ${result.created} 个角色`)
+  } catch (error: unknown) {
+    message.error(getErrorMessage(error))
+  } finally {
+    creatingCharacters.value = false
+  }
+}
+
+function resetWorkflowCandidates() {
+  outlineCandidates.value = []
+  outlineCandidateIndex.value = null
+  planCandidates.value = []
+  planCandidateIndex.value = null
+  openingCandidates.value = []
+  openingCandidateIndex.value = null
+  chosenOpening.value = ''
+  characterCandidates.value = []
+  selectedCharacterCandidates.value = new Set()
 }
 
 // 一致性检查是后台异步任务，保存/生成后分几个时间点重试刷新结果（替代写死的单次延时）
@@ -4893,6 +5249,20 @@ onBeforeUnmount(() => {
               保存大纲
             </NButton>
           </div>
+          <NDivider class="!my-2" />
+          <p class="text-xs text-(--ui-text-muted)">
+            或让 AI 一次给出多个方向的大纲候选，选其一填入上方。
+          </p>
+          <NovelCandidatePicker
+            v-model:count="outlineCandidateCount"
+            v-model:selected-index="outlineCandidateIndex"
+            :items="outlineCandidateItems"
+            :loading="generatingOutlineCandidates"
+            :disabled="!aiActionAvailable"
+            generate-label="AI 生成大纲候选"
+            empty-hint="点击右上方按钮生成多个大纲候选"
+            @generate="generateOutlineCandidates"
+          />
         </div>
 
         <div
@@ -4990,6 +5360,97 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </NFormItem>
+
+          <NDivider class="!my-2" />
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p class="text-sm font-medium text-(--ui-text-highlighted)">
+                  AI 推荐角色
+                </p>
+                <p class="mt-0.5 text-xs text-(--ui-text-muted)">
+                  {{
+                    allCharacters?.length ?
+                      '据世界观与大纲补充角色，勾选后创建并选中。'
+                    : '这本书还没有角色，让 AI 据设定推荐一批，勾选创建。'
+                  }}
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs text-(--ui-text-muted)">候选数</span>
+                <NInputNumber
+                  v-model:value="characterCandidateCount"
+                  size="tiny"
+                  :min="1"
+                  :max="20"
+                  :show-button="false"
+                  :disabled="!aiActionAvailable || generatingCharacterCandidates"
+                  class="w-16"
+                />
+                <NButton
+                  size="tiny"
+                  secondary
+                  :loading="generatingCharacterCandidates"
+                  :disabled="!aiActionAvailable"
+                  @click="generateCharacterCandidates"
+                >
+                  <template #icon><Icon icon="lucide:sparkles" /></template>
+                  AI 推荐角色
+                </NButton>
+              </div>
+            </div>
+
+            <div
+              v-if="hasCharacterCandidates"
+              class="space-y-2"
+            >
+              <button
+                v-for="(candidate, index) in characterCandidates"
+                :key="`char-cand-${index}`"
+                type="button"
+                class="w-full rounded-xl border p-3 text-left transition-colors"
+                :class="
+                  selectedCharacterCandidates.has(index) ?
+                    'border-primary-500 bg-primary-500/10'
+                  : 'border-(--ui-border) bg-(--ui-bg-muted) hover:border-primary-300'
+                "
+                @click="toggleCharacterCandidate(index)"
+              >
+                <div class="flex items-center gap-2">
+                  <Icon
+                    :icon="
+                      selectedCharacterCandidates.has(index) ?
+                        'lucide:check-square'
+                      : 'lucide:square'
+                    "
+                    class="size-4 shrink-0 text-primary-500"
+                  />
+                  <span
+                    class="text-sm font-medium text-(--ui-text-highlighted)"
+                    >{{ candidate.name || '未命名角色' }}</span
+                  >
+                </div>
+                <p
+                  v-if="candidate.description"
+                  class="mt-1 text-xs leading-5 text-(--ui-text-muted)"
+                >
+                  {{ candidate.description }}
+                </p>
+              </button>
+              <div class="flex justify-end">
+                <NButton
+                  size="small"
+                  type="primary"
+                  secondary
+                  :loading="creatingCharacters"
+                  :disabled="!selectedCharacterCandidates.size"
+                  @click="createSelectedCharacters"
+                >
+                  创建所选 {{ selectedCharacterCandidates.size }} 个角色
+                </NButton>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div
@@ -5020,6 +5481,17 @@ onBeforeUnmount(() => {
               </NButton>
             </div>
           </div>
+          <NovelCandidatePicker
+            v-model:count="planCandidateCount"
+            v-model:selected-index="planCandidateIndex"
+            :items="planCandidateItems"
+            :loading="generatingPlanCandidates"
+            :disabled="!aiActionAvailable || !chapterOutlineDraft.trim()"
+            :count-max="5"
+            generate-label="AI 生成计划候选"
+            empty-hint="或一次生成多个剧情计划候选，选其一填入下方表单后验收"
+            @generate="generatePlanCandidates"
+          />
           <NAlert
             v-if="acceptedWorkflowPlanId"
             type="success"
@@ -5140,6 +5612,27 @@ onBeforeUnmount(() => {
           v-show="generateWizardStep === 5"
           class="space-y-4"
         >
+          <div
+            class="rounded-xl border border-(--ui-border) bg-(--ui-bg-muted) p-3"
+          >
+            <p class="mb-1 text-sm font-medium text-(--ui-text-highlighted)">
+              开头候选（可选）
+            </p>
+            <p class="mb-2 text-xs text-(--ui-text-muted)">
+              先挑一个开头方向，正文会据此续写整章；不选则按计划自由生成。
+            </p>
+            <NovelCandidatePicker
+              v-model:count="openingCandidateCount"
+              v-model:selected-index="openingCandidateIndex"
+              :items="openingCandidateItems"
+              :loading="generatingOpeningCandidates"
+              :disabled="!aiActionAvailable"
+              :count-max="5"
+              generate-label="AI 生成开头候选"
+              empty-hint="点击右上方按钮生成多个开头候选"
+              @generate="generateOpeningCandidates"
+            />
+          </div>
           <NFormItem label="Prompt 模板">
             <div class="w-full space-y-2">
               <div class="flex gap-2">

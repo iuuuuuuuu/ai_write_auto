@@ -22,7 +22,9 @@ const WRAPPER_KEYS = [
   'problems',
   'items',
   'data',
-  'results'
+  'results',
+  'candidates',
+  'directions'
 ] as const
 const OBJECT_WRAPPER_KEYS = ['data', 'result', 'item', 'payload'] as const
 

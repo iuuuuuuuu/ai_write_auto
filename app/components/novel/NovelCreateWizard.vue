@@ -358,7 +358,14 @@ async function generateWorldbuilding() {
     },
     onChunk: (content) => {
       generatedText += content
-      form.worldSetting = 'AI 正在整理世界观与写作风格...'
+      // 增量从半截 JSON 里抽出 worldSetting 字符串值，让世界观边写边显
+      const match = generatedText.match(
+        /"worldSetting"\s*:\s*"((?:[^"\\]|\\.)*)/
+      )
+      form.worldSetting =
+        match ?
+          match[1]!.replace(/\\n/g, '\n').replace(/\\"/g, '"')
+        : 'AI 正在整理世界观与写作风格...'
     },
     onDone: (_fullContent, parsedJson) => {
       const parsed =

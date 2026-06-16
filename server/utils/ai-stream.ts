@@ -115,6 +115,34 @@ export function inlineAiBudgetOptions(
   })
 }
 
+/**
+ * 「按模型能力」给输出上限：不再用手写小常量，而是吃满模型上下文窗口在预留输入后剩余的产出空间。
+ * max_tokens 只是上限不是用量——调高不增费，模型写完即 stop；截断由续写兜底。
+ * cap 是硬上限（应传该模型配置的单次最大输出 aiConfig.maxTokens），floor 不会突破 cap。
+ * 返回 clamp(contextWindow - reserveInput - reserve, floor, cap)。contextWindow 缺失时退回 cap。
+ */
+export function modelCapableOutputBudget(
+  contextWindowTokens: number | null | undefined,
+  opts: { floor?: number; cap?: number; reserveInput?: number } = {}
+): number {
+  // cap = 模型硬上限（单次最大输出）；floor 期望值不得突破 cap
+  const cap = Math.max(1, Math.floor(opts.cap ?? 16000))
+  const floor = Math.min(cap, Math.max(1, Math.floor(opts.floor ?? 1024)))
+  const reserveInput = Math.max(0, Math.floor(opts.reserveInput ?? 4096))
+  const reserve = 1024
+  const contextWindow =
+    (
+      typeof contextWindowTokens === 'number' &&
+      Number.isFinite(contextWindowTokens) &&
+      contextWindowTokens > 0
+    ) ?
+      Math.floor(contextWindowTokens)
+    : null
+  if (!contextWindow) return cap
+  const available = contextWindow - reserveInput - reserve
+  return Math.min(cap, Math.max(floor, available))
+}
+
 function estimateMessagesTokens(messages: AiRequestOptions['messages']) {
   return messages.reduce(
     (sum, message) => sum + estimateTokens(message.content),
@@ -307,6 +335,15 @@ export interface StreamResponseOptions {
   parseJsonResult?: boolean | 'array' | 'object'
   transformFullContent?: (content: string) => string
   emptyMessage?: string
+  /** 截断时自动续写补全。默认 true。parseJsonResult 为真时自动用 JSON 续写指令 + 不剪半句。 */
+  continueOnTruncation?: boolean
+  /** 续写轮的输入预算（透传 budgeted.budget.maxInputTokens），保证续写轮也守输入上限。 */
+  maxInputTokens?: number | null
+  /**
+   * done 时用它产出 parsedJson（候选专用解析器，替代通用 parsePartialJsonArray）。
+   * 视为 JSON 输出（走 JSON 续写指令 + 不剪半句）。空结果时解析器可抛错，错误信息会下发给前端。
+   */
+  parseResult?: (content: string) => unknown
 }
 
 interface StreamCollector {
@@ -363,14 +400,20 @@ async function collectStream(
 
 export async function collectAiStreamWithUsage(
   options: AiRequestOptions,
-  signal: AbortSignal = new AbortController().signal
+  signal: AbortSignal = new AbortController().signal,
+  continuation?: ContinuationOptions
 ): Promise<CollectedAiStream> {
-  const result = await collectStream(options, signal, () => {})
+  const result = await streamWithContinuation(
+    options,
+    signal,
+    () => {},
+    continuation ?? {}
+  )
   return {
     content: result.fullContent,
     inputTokens: result.inputTokens,
     outputTokens: result.outputTokens,
-    truncated: result.truncated
+    truncated: result.finalTruncated
   }
 }
 
@@ -396,6 +439,10 @@ export function trimToCompleteEnding(text: string): string {
 const CONTINUATION_PROMPT =
   '请从上文断点处自然续写，不要重复已有内容，不要添加任何标题或分隔符，写到一个完整的段落结尾处停止。'
 
+/** 结构化/JSON 输出被截断时的续写指令：续 JSON 而非续正文。 */
+export const JSON_CONTINUATION_PROMPT =
+  '请从断点处继续输出剩余内容，不要重复已输出部分，不要使用代码块或解释文字，直到 JSON 完整闭合后停止。'
+
 export interface ContinuationOptions {
   /** 最多续写轮数（不含首轮），默认 3 */
   maxRounds?: number
@@ -407,6 +454,13 @@ export interface ContinuationOptions {
   targetWords?: number
   /** 轮间中止检查（如批量的「任务已取消」）。返回 true 则停止续写。 */
   checkAbort?: () => Promise<boolean>
+  /** 续写指令文案。默认正文版 CONTINUATION_PROMPT；JSON 输出传 JSON_CONTINUATION_PROMPT。 */
+  continuationPrompt?: string
+  /**
+   * 轮数用尽仍被截断时，是否把末尾不完整的半句剪掉。默认 true（正文，避免半句落库）；
+   * JSON 输出传 false——交给 salvage 解析补齐括号，剪半句反而会破坏结构。
+   */
+  trimIncompleteEnding?: boolean
 }
 
 export interface ContinuationResult {
@@ -436,6 +490,8 @@ export async function streamWithContinuation(
     Math.floor(opts.continuationTailChars ?? 3000)
   )
   const { targetWords, checkAbort, maxInputTokens } = opts
+  const continuationPrompt = opts.continuationPrompt ?? CONTINUATION_PROMPT
+  const trimIncompleteEnding = opts.trimIncompleteEnding ?? true
 
   const first = await collectStream(options, signal, onChunk)
   let fullContent = first.fullContent
@@ -456,7 +512,7 @@ export async function streamWithContinuation(
     const extendMessages = [
       ...options.messages,
       { role: 'assistant' as const, content: continuationContext },
-      { role: 'user' as const, content: CONTINUATION_PROMPT }
+      { role: 'user' as const, content: continuationPrompt }
     ]
     const continuationMessages = trimMessagesToTokenBudget(
       extendMessages,
@@ -475,8 +531,8 @@ export async function streamWithContinuation(
     if (visibleLength(next.fullContent) === 0) break
   }
 
-  // 轮数用尽仍被截断：剪掉末尾半句，避免半句落库
-  if (truncated && rounds >= maxRounds) {
+  // 轮数用尽仍被截断：剪掉末尾半句，避免半句落库（JSON 输出关掉，交给 salvage 补齐括号）
+  if (truncated && rounds >= maxRounds && trimIncompleteEnding) {
     fullContent = trimToCompleteEnding(fullContent)
   }
 
@@ -506,11 +562,32 @@ export function createStreamResponse(
 
       controller.enqueue(encoder.encode(': connected\n\n'))
       try {
-        const { fullContent, inputTokens, outputTokens } = await collectStream(
-          options,
-          signal,
-          (content) => send({ content, done: false })
+        const isJson = Boolean(
+          responseOpts?.parseJsonResult || responseOpts?.parseResult
         )
+        const { fullContent, inputTokens, outputTokens } =
+          responseOpts?.continueOnTruncation === false ?
+            await collectStream(options, signal, (content) =>
+              send({ content, done: false })
+            )
+          : await (async () => {
+              const r = await streamWithContinuation(
+                options,
+                signal,
+                (content) => send({ content, done: false }),
+                {
+                  maxInputTokens: responseOpts?.maxInputTokens ?? null,
+                  continuationPrompt:
+                    isJson ? JSON_CONTINUATION_PROMPT : CONTINUATION_PROMPT,
+                  trimIncompleteEnding: !isJson
+                }
+              )
+              return {
+                fullContent: r.fullContent,
+                inputTokens: r.inputTokens,
+                outputTokens: r.outputTokens
+              }
+            })()
         const finalContent =
           responseOpts?.transformFullContent?.(fullContent) ?? fullContent
 
@@ -534,7 +611,22 @@ export function createStreamResponse(
             outputTokens
           }
         }
-        if (responseOpts?.parseJsonResult) {
+        if (responseOpts?.parseResult) {
+          // 候选专用解析器：done 时产出已清洗结果；空结果时解析器抛错 → 下发错误（含模型片段）
+          try {
+            donePayload.parsedJson = responseOpts.parseResult(finalContent)
+          } catch (parseError: any) {
+            send({
+              error:
+                parseError?.message ||
+                responseOpts.emptyMessage ||
+                'AI 未返回有效结果',
+              done: true
+            })
+            controller.close()
+            return
+          }
+        } else if (responseOpts?.parseJsonResult) {
           // 容错解析 + 截断 salvage：长大纲/长建议被按长度截断时，
           // 也能取出已写完的前 N 条，而非整体丢失（旧实现 JSON.parse 抛错被吞 → 前端拿空）。
           if (responseOpts.parseJsonResult === 'object') {
@@ -561,7 +653,8 @@ export function createStreamResponse(
 export function createInlineStreamResponse(
   event: H3Event,
   options: AiRequestOptions,
-  ctx?: StreamContext
+  ctx?: StreamContext,
+  opts?: { maxInputTokens?: number | null; continueOnTruncation?: boolean }
 ) {
   setSSEHeaders(event)
   const signal = createRequestSignal(event)
@@ -574,11 +667,32 @@ export function createInlineStreamResponse(
 
       controller.enqueue(encoder.encode(': connected\n\n'))
       try {
-        const { fullContent, inputTokens, outputTokens } = await collectStream(
-          options,
-          signal,
-          (content) => send({ content, done: false })
-        )
+        const { fullContent, inputTokens, outputTokens } =
+          opts?.continueOnTruncation === false ?
+            await (async () => {
+              const r = await collectStream(options, signal, (content) =>
+                send({ content, done: false })
+              )
+              return {
+                fullContent: r.fullContent,
+                inputTokens: r.inputTokens,
+                outputTokens: r.outputTokens
+              }
+            })()
+          : await (async () => {
+              const r = await streamWithContinuation(
+                options,
+                signal,
+                (content) => send({ content, done: false }),
+                { maxInputTokens: opts?.maxInputTokens ?? null }
+              )
+              return {
+                fullContent: r.fullContent,
+                inputTokens: r.inputTokens,
+                outputTokens: r.outputTokens
+              }
+            })()
+        void fullContent
 
         if (ctx) await recordUsage(ctx, inputTokens, outputTokens)
         send({ content: '', done: true })

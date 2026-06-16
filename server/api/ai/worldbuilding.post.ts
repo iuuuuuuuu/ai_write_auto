@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { resolveUserAiConfig } from '../../utils/ai-configs'
 import {
   createStreamResponse,
+  modelCapableOutputBudget,
   prepareBudgetedAiOptions,
   standardAiBudgetOptions
 } from '../../utils/ai-stream'
@@ -33,9 +34,12 @@ export default defineEventHandler(async (event) => {
   )
 
   const messages = buildWorldbuildingPrompt(data)
-  // 世界观(200-400字)+写作风格(100-200字) 的 JSON，中文约 2-3 token/字；
-  // 重新生成轮次会按「与上一版差异化」写得更长，1500 容易把 JSON 截断在半句。给足余量。
-  const desiredOutputTokens = 3000
+  // 按模型能力给输出上限：上限取该模型配置的单次最大输出（aiConfig.maxTokens），
+  // 不够再由 createStreamResponse 的续写兜底（max_tokens 是上限不计费）
+  const desiredOutputTokens = modelCapableOutputBudget(
+    aiConfig.contextWindowTokens,
+    { floor: 3000, cap: aiConfig.maxTokens }
+  )
   const budgeted = prepareBudgetedAiOptions(
     toAiOptions(aiConfig, {
       messages,
@@ -58,6 +62,6 @@ export default defineEventHandler(async (event) => {
     event,
     budgeted.options,
     { em, userId: auth.userId, configId: aiConfig.id, model: aiConfig.model },
-    { parseJsonResult: 'object' }
+    { parseJsonResult: 'object', maxInputTokens: budgeted.budget.maxInputTokens }
   )
 })

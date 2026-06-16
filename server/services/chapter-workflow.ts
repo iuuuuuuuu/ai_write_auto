@@ -57,7 +57,7 @@ const CHAPTER_PLAN_FIELD_JOBS: Array<{
     label: '本章目标',
     valueKind: 'text',
     scenario: 'chapter_workflow_plan_field_goal',
-    maxTokens: 320,
+    maxTokens: 900,
     instruction: '写清本章主角要主动达成的具体目标，不要写成字段说明。'
   },
   {
@@ -65,7 +65,7 @@ const CHAPTER_PLAN_FIELD_JOBS: Array<{
     label: '核心冲突',
     valueKind: 'text',
     scenario: 'chapter_workflow_plan_field_conflict',
-    maxTokens: 320,
+    maxTokens: 900,
     instruction: '写清本章外部压力和人物两难，不要泛泛写“制造冲突”。'
   },
   {
@@ -73,7 +73,7 @@ const CHAPTER_PLAN_FIELD_JOBS: Array<{
     label: '关键转折',
     valueKind: 'text',
     scenario: 'chapter_workflow_plan_field_turning_point',
-    maxTokens: 320,
+    maxTokens: 900,
     instruction: '写清本章局面发生变化的具体事件或发现。'
   },
   {
@@ -81,7 +81,7 @@ const CHAPTER_PLAN_FIELD_JOBS: Array<{
     label: '剧情节拍',
     valueKind: 'list',
     scenario: 'chapter_workflow_plan_field_beats',
-    maxTokens: 420,
+    maxTokens: 1200,
     instruction: '至少 3 条，每条必须是可执行剧情动作，按本章发生顺序排列。'
   },
   {
@@ -89,7 +89,7 @@ const CHAPTER_PLAN_FIELD_JOBS: Array<{
     label: '兴趣钩子',
     valueKind: 'list',
     scenario: 'chapter_workflow_plan_field_interest_hooks',
-    maxTokens: 260,
+    maxTokens: 900,
     instruction: '写章末或段落里的悬念、爽点或反转，1 到 3 条即可。'
   },
   {
@@ -97,7 +97,7 @@ const CHAPTER_PLAN_FIELD_JOBS: Array<{
     label: '必须出现',
     valueKind: 'list',
     scenario: 'chapter_workflow_plan_field_must_include',
-    maxTokens: 420,
+    maxTokens: 1200,
     instruction: '列出本章必须出现的人物、事件、物件、氛围或设定元素。'
   },
   {
@@ -105,7 +105,7 @@ const CHAPTER_PLAN_FIELD_JOBS: Array<{
     label: '避免出现',
     valueKind: 'list',
     scenario: 'chapter_workflow_plan_field_avoid',
-    maxTokens: 340,
+    maxTokens: 1000,
     instruction: '列出本章应避免提前揭露、跑偏或破坏设定的内容。'
   },
   {
@@ -113,7 +113,7 @@ const CHAPTER_PLAN_FIELD_JOBS: Array<{
     label: '情绪节奏',
     valueKind: 'text',
     scenario: 'chapter_workflow_plan_field_pacing',
-    maxTokens: 260,
+    maxTokens: 800,
     instruction: '写本章情绪推进和节奏控制要求。'
   },
   {
@@ -121,7 +121,7 @@ const CHAPTER_PLAN_FIELD_JOBS: Array<{
     label: '称谓设定',
     valueKind: 'text',
     scenario: 'chapter_workflow_plan_field_protocol',
-    maxTokens: 260,
+    maxTokens: 800,
     instruction: '写本章需要遵守的称谓、身份、礼制或设定补充。'
   }
 ]
@@ -475,7 +475,9 @@ async function generateChapterPlanField(input: {
       desiredOutputTokens
     )
   )
-  const result = await collectAiStreamWithUsage(budgeted.options)
+  const result = await collectAiStreamWithUsage(budgeted.options, undefined, {
+    maxInputTokens: budgeted.budget.maxInputTokens
+  })
 
   let value: ChapterPlanFieldValue
   try {
